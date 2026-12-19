@@ -14,6 +14,16 @@
 				<string>com.googleusercontent.apps.744206189038-q12blqtkemkd9k5ktoe87g07ivi6gvor</string>
 			</array>
 		</dict>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLName</key>
+			<string>com.tszwaihui.wandercraft.travel.deeplink</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>wandercraft</string>
+			</array>
+		</dict>
 	</array>
 </dict>
 </plist>

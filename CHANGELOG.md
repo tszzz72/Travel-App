@@ -2,6 +2,9 @@
 
 All notable changes to **WanderCraft** are recorded in this file and tracked via Git commits.
 
+## [0.8.0] - 2026-12-19
+- Add Shared Trips with Friends (Invite Code, QR Code, Deep Link Co-Editing, Travel Buddies, Per-Person Budget, and Smart Splitwise Expense Settlement)
+
 ## [0.7.1] - 2026-12-19
 - Embed official WanderCraft Google iOS OAuth Client ID and URL scheme for zero-setup 1-tap Sign in with Google
 

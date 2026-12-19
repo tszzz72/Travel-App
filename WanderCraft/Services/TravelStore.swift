@@ -20,6 +20,7 @@ final class TravelStore {
 
     // UI navigation & toast feedback
     var selectedTab: Int = 0
+    var pendingOpenedTripID: UUID? = nil
     var activeToast: String? = nil
     var isSearchingMap: Bool = false
     var isGeneratingAI: Bool = false
@@ -186,6 +187,286 @@ final class TravelStore {
             score += 1
         }
         return min(99, max(78, score))
+    }
+
+    // MARK: - Friends Co-Editing, Invite Codes, & Split Expenses (v0.8.0)
+
+    var activeActorDisplayName: String {
+        if let name = currentUser?.name, !name.isEmpty {
+            return name
+        }
+        return "Me"
+    }
+
+    func ensureOwnerBuddy(in tripID: UUID) {
+        guard let idx = trips.firstIndex(where: { $0.id == tripID }) else { return }
+        if trips[idx].buddies.isEmpty {
+            let owner = TripBuddy(
+                name: currentUser?.name ?? "Me",
+                email: currentUser?.email ?? "",
+                avatarURL: currentUser?.pictureURL,
+                colorHex: "obsidian",
+                isOwner: true
+            )
+            trips[idx].buddies.append(owner)
+            saveTrips(changedTripID: tripID)
+        } else if let user = currentUser,
+                  let ownerIdx = trips[idx].buddies.firstIndex(where: { $0.isOwner && ($0.name == "Me" || $0.email == user.email) }) {
+            trips[idx].buddies[ownerIdx].name = user.name
+            trips[idx].buddies[ownerIdx].email = user.email
+            trips[idx].buddies[ownerIdx].avatarURL = user.pictureURL
+            saveTrips(changedTripID: tripID)
+        }
+    }
+
+    @discardableResult
+    func prepareTripForSharing(_ tripID: UUID) async -> String {
+        ensureOwnerBuddy(in: tripID)
+        guard let idx = trips.firstIndex(where: { $0.id == tripID }) else { return "" }
+        if trips[idx].inviteCode == nil || trips[idx].inviteCode?.isEmpty == true {
+            trips[idx].inviteCode = TripCloudSyncService.shared.generateInviteCode()
+        }
+        trips[idx].isCloudShared = true
+        let code = trips[idx].inviteCode ?? ""
+        saveTrips(changedTripID: tripID)
+        let ok = await TripCloudSyncService.shared.pushSharedTrip(trips[idx], updatedBy: activeActorDisplayName)
+        if ok, let latestIdx = trips.firstIndex(where: { $0.id == tripID }) {
+            trips[latestIdx].lastSyncedAt = Date()
+            saveTripsLocallyOnly()
+        }
+        return code
+    }
+
+    func addBuddy(to tripID: UUID, name: String, email: String, colorHex: String) {
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedName.isEmpty else { return }
+        ensureOwnerBuddy(in: tripID)
+        guard let idx = trips.firstIndex(where: { $0.id == tripID }) else { return }
+
+        if trips[idx].buddies.contains(where: { $0.name.caseInsensitiveCompare(trimmedName) == .orderedSame }) {
+            showToast("\(trimmedName) is already in this trip")
+            return
+        }
+
+        let buddy = TripBuddy(
+            name: trimmedName,
+            email: email.trimmingCharacters(in: .whitespacesAndNewlines),
+            colorHex: colorHex,
+            isOwner: false
+        )
+        trips[idx].buddies.append(buddy)
+        saveTrips(changedTripID: tripID)
+        showToast("Added \(trimmedName) to trip!")
+    }
+
+    func removeBuddy(from tripID: UUID, buddyID: UUID) {
+        guard let idx = trips.firstIndex(where: { $0.id == tripID }) else { return }
+        guard let bIdx = trips[idx].buddies.firstIndex(where: { $0.id == buddyID }),
+              !trips[idx].buddies[bIdx].isOwner else { return }
+        let removedName = trips[idx].buddies[bIdx].name
+        trips[idx].buddies.remove(at: bIdx)
+        saveTrips(changedTripID: tripID)
+        showToast("Removed \(removedName)")
+    }
+
+    func updateTripCurrency(in tripID: UUID, symbol: String) {
+        guard let idx = trips.firstIndex(where: { $0.id == tripID }) else { return }
+        trips[idx].currencySymbol = symbol
+        saveTrips(changedTripID: tripID)
+    }
+
+    func addExpense(
+        to tripID: UUID,
+        title: String,
+        amount: Double,
+        category: ExpenseCategory,
+        paidByBuddyID: UUID,
+        participantBuddyIDs: [UUID],
+        dayNumber: Int?
+    ) {
+        guard amount > 0, let idx = trips.firstIndex(where: { $0.id == tripID }) else { return }
+        let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let exp = TripExpense(
+            title: cleanTitle.isEmpty ? category.rawValue : cleanTitle,
+            amount: amount,
+            category: category,
+            paidByBuddyID: paidByBuddyID,
+            participantBuddyIDs: participantBuddyIDs,
+            dayNumber: dayNumber
+        )
+        trips[idx].expenses.insert(exp, at: 0)
+        saveTrips(changedTripID: tripID)
+        showToast("Logged \(trips[idx].currencySymbol)\(Int(amount)) · \(exp.title)")
+    }
+
+    func deleteExpense(in tripID: UUID, expenseID: UUID) {
+        guard let idx = trips.firstIndex(where: { $0.id == tripID }) else { return }
+        trips[idx].expenses.removeAll { $0.id == expenseID }
+        saveTrips(changedTripID: tripID)
+    }
+
+    func importEstimatedStopsAsExpenses(in tripID: UUID) {
+        ensureOwnerBuddy(in: tripID)
+        guard let idx = trips.firstIndex(where: { $0.id == tripID }),
+              let payerID = trips[idx].buddies.first?.id else { return }
+        let allBuddyIDs = trips[idx].buddies.map(\.id)
+        let headcount = Double(max(1, allBuddyIDs.count))
+
+        var addedCount = 0
+        for stop in trips[idx].stops where stop.place.source != .flight && stop.estimatedCost > 0 {
+            let alreadyExists = trips[idx].expenses.contains {
+                $0.title.caseInsensitiveCompare(stop.place.name) == .orderedSame
+            }
+            if !alreadyExists {
+                let cat: ExpenseCategory = {
+                    switch stop.place.category {
+                    case .food, .cafeShopping: return .food
+                    case .culture, .photoSpot, .hiddenGem, .nature: return .activities
+                    }
+                }()
+                let groupAmount = stop.estimatedCost * headcount
+                trips[idx].expenses.append(
+                    TripExpense(
+                        title: stop.place.name,
+                        amount: groupAmount,
+                        category: cat,
+                        paidByBuddyID: payerID,
+                        participantBuddyIDs: allBuddyIDs,
+                        dayNumber: stop.dayNumber
+                    )
+                )
+                addedCount += 1
+            }
+        }
+        if addedCount > 0 {
+            saveTrips(changedTripID: tripID)
+            showToast("Imported \(addedCount) stop estimates into Split Expenses!")
+        } else {
+            showToast("All stop estimates are already imported")
+        }
+    }
+
+    @discardableResult
+    func joinSharedTrip(rawInput: String, customJoinerName: String? = nil) async throws -> Trip {
+        let trimmed = rawInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw TripJoinError.emptyInput }
+
+        let parsed = TripCloudSyncService.shared.parseJoinInput(trimmed)
+        guard parsed.inviteCode != nil || parsed.embeddedTrip != nil else {
+            throw TripJoinError.invalidCodeOrLink
+        }
+
+        var resolvedTrip: Trip? = nil
+        if let code = parsed.inviteCode,
+           let cloudSnap = await TripCloudSyncService.shared.pullSharedTrip(inviteCode: code) {
+            resolvedTrip = cloudSnap.trip
+        }
+        if resolvedTrip == nil, let embedded = parsed.embeddedTrip {
+            resolvedTrip = embedded
+        }
+
+        guard var joinedTrip = resolvedTrip else {
+            throw TripJoinError.tripNotFoundOnCloud(parsed.inviteCode ?? trimmed)
+        }
+
+        if let code = parsed.inviteCode {
+            joinedTrip.inviteCode = code
+        }
+        joinedTrip.isCloudShared = true
+
+        // Automatically add current user / joiner to the buddies list if not already present
+        let joinerName = (customJoinerName?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isEmpty ? nil : $0 }
+            ?? currentUser?.name
+            ?? "Travel Buddy"
+        let joinerEmail = currentUser?.email ?? ""
+
+        let alreadyMember = joinedTrip.buddies.contains { buddy in
+            (!joinerEmail.isEmpty && buddy.email.caseInsensitiveCompare(joinerEmail) == .orderedSame) ||
+            buddy.name.caseInsensitiveCompare(joinerName) == .orderedSame
+        }
+
+        if !alreadyMember {
+            let palette = ["sky", "mint", "coral", "lavender", "amber"]
+            let pickedColor = palette[joinedTrip.buddies.count % palette.count]
+            joinedTrip.buddies.append(
+                TripBuddy(
+                    name: joinerName,
+                    email: joinerEmail,
+                    avatarURL: currentUser?.pictureURL,
+                    colorHex: pickedColor,
+                    isOwner: false
+                )
+            )
+            joinedTrip.syncRevision += 1
+            joinedTrip.lastUpdatedBy = joinerName
+        }
+
+        if let existingIdx = trips.firstIndex(where: {
+            $0.id == joinedTrip.id ||
+            ($0.inviteCode != nil && $0.inviteCode == joinedTrip.inviteCode)
+        }) {
+            trips[existingIdx] = joinedTrip
+        } else {
+            trips.insert(joinedTrip, at: 0)
+        }
+
+        saveTripsLocallyOnly()
+        _ = await TripCloudSyncService.shared.pushSharedTrip(joinedTrip, updatedBy: joinerName)
+
+        selectedTab = 1
+        pendingOpenedTripID = joinedTrip.id
+        showToast("Joined \"\(joinedTrip.title)\" with \(joinedTrip.buddies.count) travelers!")
+        return joinedTrip
+    }
+
+    func syncSharedTripNow(_ tripID: UUID, silent: Bool = true) async {
+        guard let idx = trips.firstIndex(where: { $0.id == tripID }),
+              trips[idx].isCloudShared,
+              let code = trips[idx].inviteCode else { return }
+
+        let localRev = trips[idx].syncRevision
+        if let remote = await TripCloudSyncService.shared.pullSharedTrip(inviteCode: code) {
+            guard let latestIdx = trips.firstIndex(where: { $0.id == tripID }) else { return }
+            if remote.revision > trips[latestIdx].syncRevision {
+                var updated = remote.trip
+                updated.lastSyncedAt = Date()
+                trips[latestIdx] = updated
+                saveTripsLocallyOnly()
+                showToast("🔄 Synced live update from \(remote.updatedBy)")
+            } else if localRev > remote.revision {
+                let ok = await TripCloudSyncService.shared.pushSharedTrip(trips[latestIdx], updatedBy: activeActorDisplayName)
+                if ok, let afterIdx = trips.firstIndex(where: { $0.id == tripID }) {
+                    trips[afterIdx].lastSyncedAt = Date()
+                    saveTripsLocallyOnly()
+                }
+                if !silent { showToast("☁️ Synced latest edits to cloud") }
+            } else {
+                trips[latestIdx].lastSyncedAt = Date()
+                saveTripsLocallyOnly()
+                if !silent { showToast("✓ Up to date with all friends") }
+            }
+        } else {
+            // Cloud doc doesn't exist yet -> push initial snapshot
+            let ok = await TripCloudSyncService.shared.pushSharedTrip(trips[idx], updatedBy: activeActorDisplayName)
+            if ok, let latestIdx = trips.firstIndex(where: { $0.id == tripID }) {
+                trips[latestIdx].lastSyncedAt = Date()
+                saveTripsLocallyOnly()
+                if !silent { showToast("☁️ Published trip to live cloud!") }
+            } else if !silent {
+                showToast("Saved locally · Share Invite Link for instant sync!")
+            }
+        }
+    }
+
+    func handleIncomingURL(_ url: URL) {
+        guard url.scheme?.lowercased() == "wandercraft" else { return }
+        Task {
+            do {
+                _ = try await joinSharedTrip(rawInput: url.absoluteString)
+            } catch {
+                showToast(error.localizedDescription)
+            }
+        }
     }
 
     // MARK: - Bookmarks
@@ -763,7 +1044,42 @@ final class TravelStore {
         }
     }
 
-    private func saveTrips() {
+    private func saveTrips(changedTripID: UUID? = nil) {
+        if let changedTripID,
+           let idx = trips.firstIndex(where: { $0.id == changedTripID }),
+           trips[idx].isCloudShared {
+            trips[idx].syncRevision += 1
+            trips[idx].lastUpdatedBy = activeActorDisplayName
+            let snapshot = trips[idx]
+            let actor = activeActorDisplayName
+            Task {
+                let ok = await TripCloudSyncService.shared.pushSharedTrip(snapshot, updatedBy: actor)
+                if ok, let latestIdx = self.trips.firstIndex(where: { $0.id == changedTripID }) {
+                    self.trips[latestIdx].lastSyncedAt = Date()
+                    self.saveTripsLocallyOnly()
+                }
+            }
+        } else {
+            // Also push any cloud-shared trips whose stops were modified via general saveTrips()
+            for idx in trips.indices where trips[idx].isCloudShared {
+                trips[idx].syncRevision += 1
+                trips[idx].lastUpdatedBy = activeActorDisplayName
+                let snapshot = trips[idx]
+                let tid = snapshot.id
+                let actor = activeActorDisplayName
+                Task {
+                    let ok = await TripCloudSyncService.shared.pushSharedTrip(snapshot, updatedBy: actor)
+                    if ok, let latestIdx = self.trips.firstIndex(where: { $0.id == tid }) {
+                        self.trips[latestIdx].lastSyncedAt = Date()
+                        self.saveTripsLocallyOnly()
+                    }
+                }
+            }
+        }
+        saveTripsLocallyOnly()
+    }
+
+    private func saveTripsLocallyOnly() {
         if let data = try? JSONEncoder().encode(trips) {
             try? data.write(to: activeTripsFileURL, options: .atomic)
         }

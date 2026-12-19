@@ -281,6 +281,84 @@ struct ItineraryStop: Identifiable, Codable, Hashable {
     }
 }
 
+struct TripBuddy: Identifiable, Codable, Hashable {
+    var id: UUID = UUID()
+    var name: String
+    var email: String = ""
+    var avatarURL: String? = nil
+    var colorHex: String = "sky"
+    var isOwner: Bool = false
+    var joinedAt: Date = Date()
+
+    var initials: String {
+        let parts = name.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: " ")
+        if parts.count >= 2 {
+            return "\(parts[0].prefix(1))\(parts[1].prefix(1))".uppercased()
+        }
+        let clean = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(2)).uppercased()
+        return clean.isEmpty ? "FR" : clean
+    }
+
+    var accentColor: Color {
+        switch colorHex {
+        case "mint": return Color(red: 0.16, green: 0.72, blue: 0.46)
+        case "coral": return Color(red: 0.93, green: 0.39, blue: 0.42)
+        case "lavender": return Color(red: 0.56, green: 0.42, blue: 0.92)
+        case "amber": return Color(red: 0.92, green: 0.56, blue: 0.14)
+        case "obsidian": return Color(red: 0.08, green: 0.09, blue: 0.13)
+        default: return Color(red: 0.11, green: 0.62, blue: 0.96) // sky
+        }
+    }
+}
+
+enum ExpenseCategory: String, CaseIterable, Codable, Identifiable {
+    case food = "Food & Drinks"
+    case transport = "Transport"
+    case stay = "Hotel & Stay"
+    case activities = "Tickets & Play"
+    case shopping = "Shopping & Misc"
+
+    var id: String { rawValue }
+
+    var icon: String {
+        switch self {
+        case .food: return "fork.knife"
+        case .transport: return "car.fill"
+        case .stay: return "bed.double.fill"
+        case .activities: return "ticket.fill"
+        case .shopping: return "bag.fill"
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .food: return .orange
+        case .transport: return .blue
+        case .stay: return .indigo
+        case .activities: return .teal
+        case .shopping: return .pink
+        }
+    }
+}
+
+struct TripExpense: Identifiable, Codable, Hashable {
+    var id: UUID = UUID()
+    var title: String
+    var amount: Double
+    var category: ExpenseCategory = .food
+    var paidByBuddyID: UUID
+    var participantBuddyIDs: [UUID]
+    var dayNumber: Int? = nil
+    var createdAt: Date = Date()
+}
+
+struct ExpenseSettlementTransfer: Identifiable, Hashable {
+    let id = UUID()
+    let fromBuddy: TripBuddy
+    let toBuddy: TripBuddy
+    let amount: Double
+}
+
 struct Trip: Identifiable, Codable, Hashable {
     var id: UUID = UUID()
     var title: String
@@ -292,6 +370,84 @@ struct Trip: Identifiable, Codable, Hashable {
     var notes: String
     var flightSchedule: FlightScheduleInput? = nil
     var stops: [ItineraryStop]
+
+    // v0.8.0: Friends Co-Editing & Expense Splitting
+    var buddies: [TripBuddy] = []
+    var expenses: [TripExpense] = []
+    var currencySymbol: String = "$"
+    var inviteCode: String? = nil
+    var isCloudShared: Bool = false
+    var syncRevision: Int = 0
+    var lastSyncedAt: Date? = nil
+    var lastUpdatedBy: String? = nil
+
+    init(
+        id: UUID = UUID(),
+        title: String,
+        destinationCity: String,
+        startDate: Date,
+        totalDays: Int,
+        coverSymbol: String,
+        coverThemeHex: String,
+        notes: String,
+        flightSchedule: FlightScheduleInput? = nil,
+        stops: [ItineraryStop],
+        buddies: [TripBuddy] = [],
+        expenses: [TripExpense] = [],
+        currencySymbol: String = "$",
+        inviteCode: String? = nil,
+        isCloudShared: Bool = false,
+        syncRevision: Int = 0,
+        lastSyncedAt: Date? = nil,
+        lastUpdatedBy: String? = nil
+    ) {
+        self.id = id
+        self.title = title
+        self.destinationCity = destinationCity
+        self.startDate = startDate
+        self.totalDays = totalDays
+        self.coverSymbol = coverSymbol
+        self.coverThemeHex = coverThemeHex
+        self.notes = notes
+        self.flightSchedule = flightSchedule
+        self.stops = stops
+        self.buddies = buddies
+        self.expenses = expenses
+        self.currencySymbol = currencySymbol
+        self.inviteCode = inviteCode
+        self.isCloudShared = isCloudShared
+        self.syncRevision = syncRevision
+        self.lastSyncedAt = lastSyncedAt
+        self.lastUpdatedBy = lastUpdatedBy
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, title, destinationCity, startDate, totalDays, coverSymbol, coverThemeHex, notes
+        case flightSchedule, stops, buddies, expenses, currencySymbol, inviteCode
+        case isCloudShared, syncRevision, lastSyncedAt, lastUpdatedBy
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        title = try c.decode(String.self, forKey: .title)
+        destinationCity = try c.decode(String.self, forKey: .destinationCity)
+        startDate = try c.decode(Date.self, forKey: .startDate)
+        totalDays = try c.decode(Int.self, forKey: .totalDays)
+        coverSymbol = try c.decodeIfPresent(String.self, forKey: .coverSymbol) ?? "airplane.departure"
+        coverThemeHex = try c.decodeIfPresent(String.self, forKey: .coverThemeHex) ?? "obsidian"
+        notes = try c.decodeIfPresent(String.self, forKey: .notes) ?? ""
+        flightSchedule = try c.decodeIfPresent(FlightScheduleInput.self, forKey: .flightSchedule)
+        stops = try c.decodeIfPresent([ItineraryStop].self, forKey: .stops) ?? []
+        buddies = try c.decodeIfPresent([TripBuddy].self, forKey: .buddies) ?? []
+        expenses = try c.decodeIfPresent([TripExpense].self, forKey: .expenses) ?? []
+        currencySymbol = try c.decodeIfPresent(String.self, forKey: .currencySymbol) ?? "$"
+        inviteCode = try c.decodeIfPresent(String.self, forKey: .inviteCode)
+        isCloudShared = try c.decodeIfPresent(Bool.self, forKey: .isCloudShared) ?? false
+        syncRevision = try c.decodeIfPresent(Int.self, forKey: .syncRevision) ?? 0
+        lastSyncedAt = try c.decodeIfPresent(Date.self, forKey: .lastSyncedAt)
+        lastUpdatedBy = try c.decodeIfPresent(String.self, forKey: .lastUpdatedBy)
+    }
 
     func stops(forDay day: Int) -> [ItineraryStop] {
         stops.filter { $0.dayNumber == day }
@@ -306,6 +462,77 @@ struct Trip: Identifiable, Codable, Hashable {
 
     var totalEstimatedBudget: Double {
         stops.reduce(0) { $0 + $1.estimatedCost }
+    }
+
+    var totalLoggedExpenses: Double {
+        expenses.reduce(0) { $0 + $1.amount }
+    }
+
+    var travelerCount: Int {
+        max(1, buddies.count)
+    }
+
+    var perPersonEstimatedBudget: Double {
+        totalEstimatedBudget / Double(travelerCount)
+    }
+
+    var perPersonLoggedExpense: Double {
+        totalLoggedExpenses / Double(travelerCount)
+    }
+
+    /// Net balance per buddy: positive means others owe them; negative means they owe others.
+    func netBalance(for buddyID: UUID) -> Double {
+        var balance: Double = 0
+        for exp in expenses {
+            if exp.paidByBuddyID == buddyID {
+                balance += exp.amount
+            }
+            let splitPool = exp.participantBuddyIDs.isEmpty ? buddies.map(\.id) : exp.participantBuddyIDs
+            if splitPool.contains(buddyID), !splitPool.isEmpty {
+                balance -= exp.amount / Double(splitPool.count)
+            }
+        }
+        return balance
+    }
+
+    /// Splitwise-style greedy minimum-transfer settlement solver
+    func calculateSettlements() -> [ExpenseSettlementTransfer] {
+        guard buddies.count >= 2, !expenses.isEmpty else { return [] }
+        let buddyMap = Dictionary(uniqueKeysWithValues: buddies.map { ($0.id, $0) })
+
+        var debtors: [(id: UUID, amount: Double)] = []
+        var creditors: [(id: UUID, amount: Double)] = []
+
+        for buddy in buddies {
+            let net = netBalance(for: buddy.id)
+            if net < -0.01 {
+                debtors.append((buddy.id, -net))
+            } else if net > 0.01 {
+                creditors.append((buddy.id, net))
+            }
+        }
+
+        debtors.sort { $0.amount > $1.amount }
+        creditors.sort { $0.amount > $1.amount }
+
+        var transfers: [ExpenseSettlementTransfer] = []
+        var dIdx = 0
+        var cIdx = 0
+
+        while dIdx < debtors.count && cIdx < creditors.count {
+            let payAmount = min(debtors[dIdx].amount, creditors[cIdx].amount)
+            if payAmount >= 0.01,
+               let from = buddyMap[debtors[dIdx].id],
+               let to = buddyMap[creditors[cIdx].id] {
+                transfers.append(ExpenseSettlementTransfer(fromBuddy: from, toBuddy: to, amount: payAmount))
+            }
+            debtors[dIdx].amount -= payAmount
+            creditors[cIdx].amount -= payAmount
+
+            if debtors[dIdx].amount < 0.01 { dIdx += 1 }
+            if creditors[cIdx].amount < 0.01 { cIdx += 1 }
+        }
+        return transfers
     }
 }
 

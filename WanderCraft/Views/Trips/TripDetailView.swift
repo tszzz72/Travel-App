@@ -22,6 +22,7 @@ struct TripDetailView: View {
     @State private var editingStop: ItineraryStop? = nil
     @State private var showDumpPlacesSheet: Bool = false
     @State private var activeLegDirections: LegDirectionsSheetItem? = nil
+    @State private var activeFriendsSheetSection: FriendsSheetSection? = nil
 
     // Signature sky-blue route & pin color (#1BA8FF)
     private let routeSkyBlue = Color(red: 0.11, green: 0.66, blue: 1.0)
@@ -170,9 +171,11 @@ struct TripDetailView: View {
                             Divider()
 
                             ScrollView(showsIndicators: false) {
-                                VStack(alignment: .leading, spacing: 16) {
+                                VStack(alignment: .leading, spacing: 14) {
+                                    companionsAndSplitQuickBar(trip: trip)
+                                        .padding(.top, 12)
+
                                     dayHeaderWithOptimizeButton(trip: trip)
-                                        .padding(.top, 14)
 
                                     if visibleStops.isEmpty {
                                         emptyDayPrompt(trip: trip)
@@ -241,6 +244,16 @@ struct TripDetailView: View {
                 .sheet(item: $activeLegDirections) { item in
                     OnDemandLegRouteSheet(item: item)
                 }
+                .sheet(item: $activeFriendsSheetSection) { section in
+                    TripFriendsAndSplitSheet(tripID: trip.id, activeSection: section)
+                }
+                .task(id: "\(trip.id)-\(trip.isCloudShared)") {
+                    guard trip.isCloudShared else { return }
+                    while !Task.isCancelled {
+                        await store.syncSharedTripNow(trip.id, silent: true)
+                        try? await Task.sleep(for: .seconds(6))
+                    }
+                }
             } else {
                 ContentUnavailableView("Trip Not Found", systemImage: "exclamationmark.triangle")
             }
@@ -294,15 +307,36 @@ struct TripDetailView: View {
             Spacer()
 
             Button {
+                activeFriendsSheetSection = .buddies
+            } label: {
+                HStack(spacing: 5) {
+                    if trip.buddies.count > 1 {
+                        OverlappingBuddyStack(buddies: trip.buddies, size: 22, maxVisible: 2)
+                    } else {
+                        Image(systemName: "person.badge.plus")
+                            .font(.system(size: 12.5, weight: .bold))
+                    }
+                    Text(trip.buddies.count > 1 ? "\(trip.buddies.count)" : "Friends")
+                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                }
+                .padding(.horizontal, 11)
+                .frame(height: 38)
+                .background(Color.white.opacity(0.95), in: Capsule())
+                .foregroundStyle(WCTheme.obsidian)
+                .shadow(color: .black.opacity(0.10), radius: 6, y: 2)
+            }
+            .buttonStyle(.plain)
+
+            Button {
                 showDumpPlacesSheet = true
             } label: {
                 HStack(spacing: 4) {
                     Image(systemName: "plus")
                         .font(.system(size: 12, weight: .black))
-                    Text("Add Places")
+                    Text("Places")
                         .font(.system(size: 12, weight: .bold, design: .rounded))
                 }
-                .padding(.horizontal, 13)
+                .padding(.horizontal, 12)
                 .frame(height: 38)
                 .background(Color.white.opacity(0.95), in: Capsule())
                 .foregroundStyle(WCTheme.obsidian)
@@ -360,6 +394,68 @@ struct TripDetailView: View {
             }
         }
         .buttonStyle(.plain)
+    }
+
+    // MARK: - Friends Co-Editing & Per-Person Split Quick Bar
+
+    private func companionsAndSplitQuickBar(trip: Trip) -> some View {
+        let perPersonAmount = trip.totalLoggedExpenses > 0
+            ? trip.perPersonLoggedExpense
+            : trip.perPersonEstimatedBudget
+        let prefix = trip.totalLoggedExpenses > 0 ? "" : "~"
+
+        return HStack(spacing: 8) {
+            Button {
+                activeFriendsSheetSection = .buddies
+            } label: {
+                HStack(spacing: 7) {
+                    if !trip.buddies.isEmpty {
+                        OverlappingBuddyStack(buddies: trip.buddies, size: 24, maxVisible: 3)
+                    } else {
+                        Image(systemName: "person.2.badge.plus.fill")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(routeSkyBlue)
+                    }
+
+                    Text(trip.buddies.count > 1
+                         ? "\(trip.buddies.count) Buddies · Invite"
+                         : "+ Invite Friends")
+                        .font(.system(size: 12.5, weight: .bold, design: .rounded))
+                        .foregroundStyle(WCTheme.obsidian)
+                        .lineLimit(1)
+
+                    if trip.isCloudShared {
+                        Circle()
+                            .fill(WCTheme.mintSticker)
+                            .frame(width: 7, height: 7)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .frame(height: 36)
+                .background(WCTheme.subtlePill, in: Capsule())
+            }
+            .buttonStyle(.plain)
+
+            Spacer(minLength: 4)
+
+            Button {
+                activeFriendsSheetSection = .split
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "dollarsign.arrow.circlepath")
+                        .font(.system(size: 11.5, weight: .bold))
+                        .foregroundStyle(Color(red: 0.14, green: 0.62, blue: 0.36))
+                    Text("Split · \(prefix)\(trip.currencySymbol)\(Int(round(perPersonAmount)))/ea")
+                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .foregroundStyle(WCTheme.obsidian)
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, 12)
+                .frame(height: 36)
+                .background(WCTheme.subtlePill, in: Capsule())
+            }
+            .buttonStyle(.plain)
+        }
     }
 
     // MARK: - Day Header + Signature Peach/Orange "✨ Optimize Trip" Pill

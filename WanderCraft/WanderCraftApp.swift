@@ -8,6 +8,9 @@ struct WanderCraftApp: App {
         WindowGroup {
             ContentView()
                 .environment(store)
+                .onOpenURL { url in
+                    store.handleIncomingURL(url)
+                }
         }
     }
 }

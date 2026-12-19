@@ -3,9 +3,11 @@ import SwiftUI
 struct TripsView: View {
     @Environment(TravelStore.self) private var store
     @State private var showNewTripSheet = false
+    @State private var showJoinTripSheet = false
+    @State private var navigationPath: [UUID] = []
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $navigationPath) {
             ZStack {
                 WCTheme.canvas.ignoresSafeArea()
 
@@ -22,19 +24,37 @@ struct TripsView: View {
                             .foregroundStyle(WCTheme.secondaryInk)
                             .multilineTextAlignment(.center)
                             .padding(.horizontal, 36)
-                        Button {
-                            showNewTripSheet = true
-                        } label: {
-                            HStack(spacing: 8) {
-                                Text("Create New Trip")
-                                    .font(.system(size: 15, weight: .bold, design: .rounded))
-                                Image(systemName: "plus")
-                                    .font(.system(size: 13, weight: .black))
+                        HStack(spacing: 10) {
+                            Button {
+                                showJoinTripSheet = true
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "person.2.badge.plus.fill")
+                                        .font(.system(size: 13, weight: .bold))
+                                    Text("Join Trip")
+                                        .font(.system(size: 14.5, weight: .bold, design: .rounded))
+                                }
+                                .padding(.horizontal, 18)
+                                .frame(height: 50)
+                                .background(Color.white, in: Capsule())
+                                .foregroundStyle(WCTheme.obsidian)
+                                .shadow(color: .black.opacity(0.06), radius: 8, y: 3)
                             }
-                            .padding(.horizontal, 24)
-                            .frame(height: 50)
-                            .background(WCTheme.obsidian, in: Capsule())
-                            .foregroundStyle(.white)
+
+                            Button {
+                                showNewTripSheet = true
+                            } label: {
+                                HStack(spacing: 8) {
+                                    Text("Create New Trip")
+                                        .font(.system(size: 15, weight: .bold, design: .rounded))
+                                    Image(systemName: "plus")
+                                        .font(.system(size: 13, weight: .black))
+                                }
+                                .padding(.horizontal, 22)
+                                .frame(height: 50)
+                                .background(WCTheme.obsidian, in: Capsule())
+                                .foregroundStyle(.white)
+                            }
                         }
                     }
                 } else {
@@ -52,21 +72,40 @@ struct TripsView: View {
                                         .foregroundStyle(WCTheme.secondaryInk)
                                 }
                                 Spacer()
-                                Button {
-                                    showNewTripSheet = true
-                                } label: {
-                                    HStack(spacing: 6) {
-                                        Image(systemName: "plus")
-                                            .font(.system(size: 12, weight: .black))
-                                        Text("New Trip")
-                                            .font(.system(size: 13, weight: .bold, design: .rounded))
+                                HStack(spacing: 8) {
+                                    Button {
+                                        showJoinTripSheet = true
+                                    } label: {
+                                        HStack(spacing: 5) {
+                                            Image(systemName: "person.2.fill")
+                                                .font(.system(size: 11.5, weight: .bold))
+                                            Text("Join")
+                                                .font(.system(size: 13, weight: .bold, design: .rounded))
+                                        }
+                                        .padding(.horizontal, 13)
+                                        .frame(height: 38)
+                                        .background(Color.white, in: Capsule())
+                                        .foregroundStyle(WCTheme.obsidian)
+                                        .shadow(color: .black.opacity(0.05), radius: 6, y: 2)
                                     }
-                                    .padding(.horizontal, 15)
-                                    .frame(height: 38)
-                                    .background(WCTheme.obsidian, in: Capsule())
-                                    .foregroundStyle(.white)
+                                    .buttonStyle(.plain)
+
+                                    Button {
+                                        showNewTripSheet = true
+                                    } label: {
+                                        HStack(spacing: 6) {
+                                            Image(systemName: "plus")
+                                                .font(.system(size: 12, weight: .black))
+                                            Text("New Trip")
+                                                .font(.system(size: 13, weight: .bold, design: .rounded))
+                                        }
+                                        .padding(.horizontal, 15)
+                                        .frame(height: 38)
+                                        .background(WCTheme.obsidian, in: Capsule())
+                                        .foregroundStyle(.white)
+                                    }
+                                    .buttonStyle(.plain)
                                 }
-                                .buttonStyle(.plain)
                             }
                             .padding(.horizontal, 20)
                             .padding(.top, 10)
@@ -92,6 +131,24 @@ struct TripsView: View {
             }
             .sheet(isPresented: $showNewTripSheet) {
                 NewTripSheet()
+            }
+            .sheet(isPresented: $showJoinTripSheet) {
+                JoinSharedTripSheet()
+            }
+            .onAppear {
+                consumePendingOpenedTrip()
+            }
+            .onChange(of: store.pendingOpenedTripID) { _, _ in
+                consumePendingOpenedTrip()
+            }
+        }
+    }
+
+    private func consumePendingOpenedTrip() {
+        if let targetID = store.pendingOpenedTripID {
+            store.pendingOpenedTripID = nil
+            if !navigationPath.contains(targetID) {
+                navigationPath.append(targetID)
             }
         }
     }
@@ -146,16 +203,29 @@ struct EditorialTripSummaryCard: View {
                 .padding(14)
             }
 
-            HStack(spacing: 14) {
+            HStack(spacing: 12) {
                 Label(
                     trip.startDate.formatted(date: .abbreviated, time: .omitted),
                     systemImage: "calendar"
                 )
                 Label("\(trip.stops.count) Places", systemImage: "map")
+
+                if !trip.buddies.isEmpty {
+                    OverlappingBuddyStack(buddies: trip.buddies, size: 22, maxVisible: 3)
+                }
+
                 Spacer()
-                Text("~$\(Int(trip.totalEstimatedBudget))")
-                    .font(.system(size: 15, weight: .heavy, design: .rounded))
-                    .foregroundStyle(WCTheme.obsidian)
+
+                if trip.buddies.count > 1 {
+                    let perPersonVal = trip.totalLoggedExpenses > 0 ? trip.perPersonLoggedExpense : trip.perPersonEstimatedBudget
+                    Text("\(trip.totalLoggedExpenses > 0 ? "" : "~")\(trip.currencySymbol)\(Int(round(perPersonVal)))/ea")
+                        .font(.system(size: 14, weight: .heavy, design: .rounded))
+                        .foregroundStyle(WCTheme.obsidian)
+                } else {
+                    Text("~\(trip.currencySymbol)\(Int(trip.totalEstimatedBudget))")
+                        .font(.system(size: 15, weight: .heavy, design: .rounded))
+                        .foregroundStyle(WCTheme.obsidian)
+                }
 
                 Menu {
                     Button(role: .destructive, action: onDelete) {
