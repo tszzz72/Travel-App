@@ -45,7 +45,7 @@ struct AIPlannerHomeView: View {
     @State private var destination: String = "Da Nang"
     @State private var days: Int = 3
     @State private var flightSchedule = FlightScheduleInput()
-    @State private var arrivalTimeDate: Date = Self.makeDate(hour: 9, minute: 30)
+    @State private var arrivalTimeDate: Date = Self.makeDate(hour: 8, minute: 55)
     @State private var departureTimeDate: Date = Self.makeDate(hour: 18, minute: 5)
     @State private var isLookingUpArrivalFlight: Bool = false
     @State private var isLookingUpDepartureFlight: Bool = false
@@ -141,13 +141,17 @@ struct AIPlannerHomeView: View {
                 .padding(.bottom, 108)
             }
         }
-        .onAppear {
+        .task {
             if flightSchedule.arrivalLookupInfo == nil {
-                if let info1 = try? FlightLookupInfo.instantPreview(for: flightSchedule.arrivalFlightNumber) {
-                    flightSchedule.arrivalLookupInfo = info1
+                if let live1 = try? await store.lookupFlightSchedule(code: flightSchedule.arrivalFlightNumber) {
+                    flightSchedule.arrivalLookupInfo = live1
+                    flightSchedule.arrivalTimeMinutesFromMidnight = live1.arrivalMinutes
+                    arrivalTimeDate = Self.dateFromMinutes(live1.arrivalMinutes)
                 }
-                if let info2 = try? FlightLookupInfo.instantPreview(for: flightSchedule.departureFlightNumber) {
-                    flightSchedule.departureLookupInfo = info2
+                if let live2 = try? await store.lookupFlightSchedule(code: flightSchedule.departureFlightNumber) {
+                    flightSchedule.departureLookupInfo = live2
+                    flightSchedule.departureTimeMinutesFromMidnight = live2.departureMinutes
+                    departureTimeDate = Self.dateFromMinutes(live2.departureMinutes)
                 }
             }
         }
@@ -203,9 +207,9 @@ struct AIPlannerHomeView: View {
                 } label: {
                     HStack(spacing: 5) {
                         Circle()
-                            .fill(store.hasAPIKey ? WCTheme.mintSticker : Color.orange)
+                            .fill(store.isRealLLMActive ? WCTheme.mintSticker : Color.orange)
                             .frame(width: 7, height: 7)
-                        Text(store.hasAPIKey ? "Gemini Live" : "Web + Maps")
+                        Text(store.activeAIBadgeTitle)
                             .font(.system(size: 11, weight: .bold, design: .rounded))
                     }
                     .padding(.horizontal, 10)
@@ -386,7 +390,7 @@ struct AIPlannerHomeView: View {
                                     .lineLimit(1)
                                     .fixedSize(horizontal: true, vertical: false)
 
-                                TextField("e.g. UO550, CX504", text: $flightSchedule.arrivalFlightNumber)
+                                TextField("e.g. UO552, CX504, SQ891", text: $flightSchedule.arrivalFlightNumber)
                                     .font(.system(size: 12.5, weight: .bold, design: .monospaced))
                                     .textInputAutocapitalization(.characters)
                                     .autocorrectionDisabled()
@@ -420,14 +424,20 @@ struct AIPlannerHomeView: View {
                             }
 
                             if let info = flightSchedule.arrivalLookupInfo {
-                                HStack(spacing: 6) {
+                                VStack(alignment: .leading, spacing: 3) {
                                     Text("✈️ \(info.airlineName) · **\(info.routeBadge)** · Dep \(info.formattedDeparture) → Lands **\(info.formattedArrival)**")
                                         .font(.system(size: 11))
                                         .foregroundStyle(WCTheme.obsidian)
-                                    if let term = info.terminalAndGate {
-                                        Text("(\(term))")
-                                            .font(.system(size: 10.5, weight: .semibold))
-                                            .foregroundStyle(WCTheme.secondaryInk)
+                                    HStack(spacing: 6) {
+                                        Text("🟢 \(info.lookupSource)")
+                                            .font(.system(size: 10, weight: .bold, design: .rounded))
+                                            .foregroundStyle(Color(red: 0.12, green: 0.58, blue: 0.32))
+                                        if let term = info.terminalAndGate {
+                                            Text("· \(term)")
+                                                .font(.system(size: 10, weight: .semibold))
+                                                .foregroundStyle(WCTheme.secondaryInk)
+                                                .lineLimit(1)
+                                        }
                                     }
                                 }
                                 .padding(.leading, 28)
@@ -489,14 +499,20 @@ struct AIPlannerHomeView: View {
                             }
 
                             if let info = flightSchedule.departureLookupInfo {
-                                HStack(spacing: 6) {
+                                VStack(alignment: .leading, spacing: 3) {
                                     Text("🛫 \(info.airlineName) · **\(info.routeBadge)** · Departs **\(info.formattedDeparture)** → Lands \(info.formattedArrival)")
                                         .font(.system(size: 11))
                                         .foregroundStyle(WCTheme.obsidian)
-                                    if let term = info.terminalAndGate {
-                                        Text("(\(term))")
-                                            .font(.system(size: 10.5, weight: .semibold))
-                                            .foregroundStyle(WCTheme.secondaryInk)
+                                    HStack(spacing: 6) {
+                                        Text("🟢 \(info.lookupSource)")
+                                            .font(.system(size: 10, weight: .bold, design: .rounded))
+                                            .foregroundStyle(Color(red: 0.12, green: 0.58, blue: 0.32))
+                                        if let term = info.terminalAndGate {
+                                            Text("· \(term)")
+                                                .font(.system(size: 10, weight: .semibold))
+                                                .foregroundStyle(WCTheme.secondaryInk)
+                                                .lineLimit(1)
+                                        }
                                     }
                                 }
                                 .padding(.leading, 28)
@@ -935,8 +951,8 @@ struct AIPlannerHomeView: View {
                     GlowingEmeraldOrb()
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
-                            Text("AI Web Research Takeaway")
-                                .font(.system(size: 13, weight: .black, design: .rounded))
+                            Text(result.aiEngineLabel ?? "AI Web Research Takeaway")
+                                .font(.system(size: 12.5, weight: .black, design: .rounded))
                                 .foregroundStyle(WCTheme.obsidian)
                             Spacer()
                             Text("\(result.destination) Only ✓")

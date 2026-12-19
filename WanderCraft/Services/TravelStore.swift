@@ -146,6 +146,28 @@ final class TravelStore {
         !apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
+    var isRealLLMActive: Bool {
+        if hasAPIKey && preferences.aiProvider != .appleIntelligence {
+            return true
+        }
+        return AITravelService.isAppleIntelligenceAvailable
+    }
+
+    var activeAIBadgeTitle: String {
+        if hasAPIKey && preferences.aiProvider != .appleIntelligence {
+            switch preferences.aiProvider {
+            case .openRouter: return "OpenRouter AI"
+            case .gemini: return "Gemini Live"
+            case .openAI: return "Cloud AI"
+            case .appleIntelligence: break
+            }
+        }
+        if AITravelService.isAppleIntelligenceAvailable {
+            return "Apple AI Live"
+        }
+        return "Maps + Wiki"
+    }
+
     var hasFlightAPIKey: Bool {
         !flightAPIKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
@@ -1145,6 +1167,15 @@ final class TravelStore {
 
         self.apiKey = UserDefaults.standard.string(forKey: apiKeyStorageKey) ?? ""
         self.flightAPIKey = UserDefaults.standard.string(forKey: flightAPIKeyStorageKey) ?? ""
+
+        // Auto-migrate retired gemini-2.5-flash model name & activate Apple Intelligence when no Cloud key is saved
+        if self.preferences.aiModelName == "gemini-2.5-flash" {
+            self.preferences.aiModelName = self.apiKey.isEmpty ? "apple-foundation-on-device" : "gemini-3.5-flash-lite"
+        }
+        if self.apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && self.preferences.aiProvider == .gemini {
+            self.preferences.aiProvider = .appleIntelligence
+            self.preferences.aiModelName = "apple-foundation-on-device"
+        }
         if let pinnedStr = UserDefaults.standard.string(forKey: pinnedWidgetTripKey),
            let pinnedUUID = UUID(uuidString: pinnedStr) {
             self.pinnedWidgetTripID = pinnedUUID

@@ -9,6 +9,7 @@ struct SettingsView: View {
     @State private var testStatusMessage: String? = nil
     @State private var testSucceeded: Bool = false
     @State private var showInAppAIStudio: Bool = false
+    @State private var showInAppOpenRouter: Bool = false
     @State private var showInAppAirLabs: Bool = false
     @State private var showAccountSheet: Bool = false
 
@@ -87,21 +88,23 @@ struct SettingsView: View {
                 // Status Banner
                 Section {
                     HStack(spacing: 12) {
-                        Image(systemName: store.hasAPIKey ? "bolt.shield.fill" : "sparkles.rectangle.stack.fill")
+                        Image(systemName: store.isRealLLMActive ? "brain.head.profile.fill" : "sparkles.rectangle.stack.fill")
                             .font(.title2)
-                            .foregroundStyle(store.hasAPIKey ? .green : .indigo)
+                            .foregroundStyle(store.isRealLLMActive ? .green : .orange)
                             .frame(width: 42, height: 42)
                             .background(
-                                (store.hasAPIKey ? Color.green : Color.indigo).opacity(0.14),
+                                (store.isRealLLMActive ? Color.green : Color.orange).opacity(0.14),
                                 in: RoundedRectangle(cornerRadius: 12)
                             )
 
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(store.hasAPIKey ? "Gemini + Google Search Grounding Active" : "Live Web + Apple Maps Research Active")
+                            Text(store.isRealLLMActive
+                                 ? "Real LLM Active: \(store.activeAIBadgeTitle)"
+                                 : "Maps + Wikipedia Mode (Enable LLM Below)")
                                 .font(.subheadline.weight(.bold))
-                            Text(store.hasAPIKey
-                                 ? "AI researches live Google Search results, food blogs & reviews for every trip."
-                                 : "Works immediately via Wikipedia & Apple Maps. Add a free Gemini key below for deeper Google Search foodie & forum synthesis.")
+                            Text(store.isRealLLMActive
+                                 ? "Itinerary planning uses genuine LLM reasoning combined with geo-verified local spots and live FlightAware flight radar."
+                                 : "Enable Apple Intelligence in iOS Settings (iPhone 15 Pro / 16 / 17) or add a $0 free OpenRouter key below (works natively in Hong Kong without VPN).")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -179,66 +182,88 @@ struct SettingsView: View {
                     }
                     .onChange(of: store.preferences.aiProvider) { _, newProvider in
                         store.preferences.aiModelName = newProvider.defaultModel
+                        store.preferences.openAIBaseURL = newProvider.defaultBaseURL
                         store.savePreferencesAndKey()
                     }
 
-                    HStack {
-                        if showAPIKey {
-                            TextField("Paste API Key...", text: $bindableStore.apiKey)
-                                .textInputAutocapitalization(.never)
-                                .autocorrectionDisabled()
-                        } else {
-                            SecureField("Paste API Key...", text: $bindableStore.apiKey)
-                                .textInputAutocapitalization(.never)
-                                .autocorrectionDisabled()
-                        }
-
-                        Button {
-                            showAPIKey.toggle()
-                        } label: {
-                            Image(systemName: showAPIKey ? "eye.slash.fill" : "eye.fill")
+                    if store.preferences.aiProvider == .appleIntelligence {
+                        HStack(spacing: 8) {
+                            Image(systemName: AITravelService.isAppleIntelligenceAvailable ? "checkmark.seal.fill" : "info.circle.fill")
+                                .foregroundStyle(AITravelService.isAppleIntelligenceAvailable ? .green : .orange)
+                            Text(AITravelService.isAppleIntelligenceAvailable
+                                 ? "Apple Intelligence On-Device Foundation LLM is ready ($0, No Key, Works in Hong Kong)."
+                                 : "Apple Intelligence is currently off or unsupported on this device. Turn on Apple Intelligence in iOS Settings, or switch AI Provider above to 'OpenRouter (HK Free Cloud AI)'.")
+                                .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
-                        .buttonStyle(.plain)
-                    }
-                    .onChange(of: store.apiKey) { _, _ in
-                        store.savePreferencesAndKey()
-                    }
-
-                    HStack {
-                        Text("Model")
-                        Spacer()
-                        TextField("Model ID", text: $bindableStore.preferences.aiModelName)
-                            .multilineTextAlignment(.trailing)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .foregroundStyle(.secondary)
-                    }
-                    .onChange(of: store.preferences.aiModelName) { _, _ in
-                        store.savePreferencesAndKey()
-                    }
-
-                    if store.preferences.aiProvider == .openAI {
+                    } else {
                         HStack {
-                            Text("Base URL")
+                            if showAPIKey {
+                                TextField("Paste API Key...", text: $bindableStore.apiKey)
+                                    .textInputAutocapitalization(.never)
+                                    .autocorrectionDisabled()
+                            } else {
+                                SecureField("Paste API Key...", text: $bindableStore.apiKey)
+                                    .textInputAutocapitalization(.never)
+                                    .autocorrectionDisabled()
+                            }
+
+                            Button {
+                                showAPIKey.toggle()
+                            } label: {
+                                Image(systemName: showAPIKey ? "eye.slash.fill" : "eye.fill")
+                                    .foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .onChange(of: store.apiKey) { _, _ in
+                            store.savePreferencesAndKey()
+                        }
+
+                        HStack {
+                            Text("Model")
                             Spacer()
-                            TextField("https://api.openai.com/v1", text: $bindableStore.preferences.openAIBaseURL)
+                            TextField("Model ID", text: $bindableStore.preferences.aiModelName)
                                 .multilineTextAlignment(.trailing)
                                 .textInputAutocapitalization(.never)
                                 .autocorrectionDisabled()
                                 .foregroundStyle(.secondary)
                         }
-                        .onChange(of: store.preferences.openAIBaseURL) { _, _ in
+                        .onChange(of: store.preferences.aiModelName) { _, _ in
                             store.savePreferencesAndKey()
                         }
-                    }
 
-                    if !store.hasAPIKey && store.preferences.aiProvider == .gemini {
-                        Button {
-                            showInAppAIStudio = true
-                        } label: {
-                            Label("Get Free Gemini API Key (In-App)", systemImage: "globe")
-                                .font(.subheadline.weight(.semibold))
+                        if store.preferences.aiProvider == .openAI {
+                            HStack {
+                                Text("Base URL")
+                                Spacer()
+                                TextField("https://api.openai.com/v1", text: $bindableStore.preferences.openAIBaseURL)
+                                    .multilineTextAlignment(.trailing)
+                                    .textInputAutocapitalization(.never)
+                                    .autocorrectionDisabled()
+                                    .foregroundStyle(.secondary)
+                            }
+                            .onChange(of: store.preferences.openAIBaseURL) { _, _ in
+                                store.savePreferencesAndKey()
+                            }
+                        }
+
+                        if !store.hasAPIKey && store.preferences.aiProvider == .openRouter {
+                            Button {
+                                showInAppOpenRouter = true
+                            } label: {
+                                Label("Get $0 Free OpenRouter Key (Works in HK, No VPN)", systemImage: "globe")
+                                    .font(.subheadline.weight(.semibold))
+                            }
+                        }
+
+                        if !store.hasAPIKey && store.preferences.aiProvider == .gemini {
+                            Button {
+                                showInAppAIStudio = true
+                            } label: {
+                                Label("Open Google AI Studio (Requires Supported Region)", systemImage: "globe")
+                                    .font(.subheadline.weight(.semibold))
+                            }
                         }
                     }
 
@@ -249,15 +274,15 @@ struct SettingsView: View {
                             if isTestingKey {
                                 ProgressView()
                                     .padding(.trailing, 6)
-                                Text("Testing AI Connection...")
+                                Text("Testing AI Engine...")
                             } else {
                                 Image(systemName: "checkmark.shield.fill")
-                                Text("Save & Test Connection")
+                                Text("Test Live AI Engine")
                             }
                         }
                         .fontWeight(.semibold)
                     }
-                    .disabled(!store.hasAPIKey || isTestingKey)
+                    .disabled((store.preferences.aiProvider != .appleIntelligence && !store.hasAPIKey) || isTestingKey)
 
                     if store.hasAPIKey {
                         Button(role: .destructive) {
@@ -280,9 +305,9 @@ struct SettingsView: View {
                         }
                     }
                 } header: {
-                    Text("AI Engine API Key (Optional)")
+                    Text("AI Engine (Apple Intelligence + HK Cloud LLMs)")
                 } footer: {
-                    Text("Supports Google Gemini API keys (e.g. gemini-2.5-flash) or OpenAI-compatible keys. Stored locally on your device.")
+                    Text("Note: Google AI Studio blocks Hong Kong IPs without VPN. On iPhone 15 Pro / 16 / 17+, built-in Apple Intelligence LLM works natively ($0, no key). For Cloud AI in Hong Kong, select 'OpenRouter (HK Free Cloud AI)' to run Gemma 4 31B & GLM 5.3 for free.")
                 }
 
                 // Live Flight Schedule API Key (Optional)
@@ -327,9 +352,9 @@ struct SettingsView: View {
                         }
                     }
                 } header: {
-                    Text("Flight Lookup Engine (4-Tier Automatic)")
+                    Text("Live Global Flight Radar (FlightAware + AirLabs)")
                 } footer: {
-                    Text("Works automatically without keys via Built-in Airline Timetables + ADSBdb Open Aviation + Gemini Web Search. Add an AirLabs key only if you also want live daily Terminal/Gate telemetry.")
+                    Text("Connected directly to live FlightAware global radar (works without keys for worldwide flights, returning real local airport times, Terminals, Gates & Aircraft). Optional AirLabs key adds extra backup schedule telemetry.")
                 }
 
                 // App Version & Build Info
@@ -355,6 +380,12 @@ struct SettingsView: View {
             .navigationTitle("AI Engine & DNA")
             .sheet(isPresented: $showInAppAIStudio) {
                 if let url = URL(string: "https://aistudio.google.com/apikey") {
+                    InAppWebReaderSheet(url: url)
+                        .ignoresSafeArea()
+                }
+            }
+            .sheet(isPresented: $showInAppOpenRouter) {
+                if let url = URL(string: "https://openrouter.ai/settings/keys") {
                     InAppWebReaderSheet(url: url)
                         .ignoresSafeArea()
                 }

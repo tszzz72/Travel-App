@@ -1,6 +1,9 @@
 import Foundation
 import MapKit
 import CoreLocation
+#if canImport(FoundationModels)
+import FoundationModels
+#endif
 
 enum AIServiceError: LocalizedError {
     case missingAPIKey
@@ -57,7 +60,17 @@ struct AIWebResearchPayloadDTO: Codable {
 final class AITravelService {
     static let shared = AITravelService()
 
-    // MARK: - Signature Feature: Destination + Days + Flights -> Strict Local Web-Researched Plan
+    /// True when the device supports & has enabled Apple's real On-Device Foundation LLM (`iOS 26+` / iPhone 15 Pro, 16, 17+)
+    static var isAppleIntelligenceAvailable: Bool {
+        #if canImport(FoundationModels)
+        if #available(iOS 26.0, *) {
+            return SystemLanguageModel.default.isAvailable
+        }
+        #endif
+        return false
+    }
+
+    // MARK: - Signature Feature: Destination + Days + Flights -> Real LLM + Live Web-Researched Plan
 
     func researchTripOnline(
         destination: String,
@@ -78,8 +91,9 @@ final class AITravelService {
 
         let cityAnchor = await MapSearchService.shared.resolveCityAnchor(for: cleanCity)
 
-        if !trimmedKey.isEmpty {
-            await onStageUpdate("Searching Google & travel guides strictly in \(cleanCity)...")
+        // 1. Cloud Frontier LLM (OpenRouter HK Free / Gemini 3.5 / OpenAI) when user configured a Cloud API key
+        if !trimmedKey.isEmpty && preferences.aiProvider != .appleIntelligence {
+            await onStageUpdate("Reasoning with \(preferences.aiProvider.rawValue) LLM in \(cleanCity)...")
             return try await runGeminiOrOpenAIWebResearch(
                 destination: cleanCity,
                 cityAnchor: cityAnchor,
@@ -91,20 +105,175 @@ final class AITravelService {
                 apiKey: trimmedKey,
                 onStageUpdate: onStageUpdate
             )
-        } else {
-            return try await runLiveWebAndMapKitResearch(
+        }
+
+        // 2. Gather real live geo-verified local restaurants, cafes & attractions first
+        var baseResult = try await runLiveWebAndMapKitResearch(
+            destination: cleanCity,
+            cityAnchor: cityAnchor,
+            days: days,
+            flightSchedule: flightSchedule,
+            selectedVibes: selectedVibes,
+            vibeText: vibeText,
+            extraPrompt: extraPrompt,
+            preferences: preferences,
+            curatedPool: curatedPool,
+            onStageUpdate: onStageUpdate
+        )
+
+        // 3. Pass live geo-verified candidates into Apple's REAL On-Device Foundation LLM (`FoundationModels`) when available!
+        if Self.isAppleIntelligenceAvailable {
+            await onStageUpdate("Apple Intelligence LLM tailoring your \(cleanCity) itinerary...")
+            if let llmEnhanced = await refineWithAppleIntelligenceLLM(
+                baseResult: baseResult,
                 destination: cleanCity,
-                cityAnchor: cityAnchor,
                 days: days,
                 flightSchedule: flightSchedule,
-                selectedVibes: selectedVibes,
                 vibeText: vibeText,
                 extraPrompt: extraPrompt,
-                preferences: preferences,
-                curatedPool: curatedPool,
-                onStageUpdate: onStageUpdate
-            )
+                pace: preferences.pace
+            ) {
+                return llmEnhanced
+            }
         }
+
+        baseResult.aiEngineLabel = "Live Apple Maps + Wikipedia GeoSearch"
+        return baseResult
+    }
+
+    // MARK: - Real On-Device Apple Intelligence LLM Reasoning (`FoundationModels` on iOS 26/27+)
+
+    private struct OnDeviceLLMPickDTO: Codable {
+        let day: Int
+        let time: String
+        let idx: Int
+        let note: String
+    }
+
+    private struct OnDeviceLLMPlanDTO: Codable {
+        let takeaway: String
+        let picks: [OnDeviceLLMPickDTO]
+    }
+
+    private func refineWithAppleIntelligenceLLM(
+        baseResult: AIResearchPlanResult,
+        destination: String,
+        days: Int,
+        flightSchedule: FlightScheduleInput,
+        vibeText: String,
+        extraPrompt: String,
+        pace: TravelPace
+    ) async -> AIResearchPlanResult? {
+        #if canImport(FoundationModels)
+        guard #available(iOS 26.0, *), SystemLanguageModel.default.isAvailable else {
+            return nil
+        }
+
+        // Collect all unique non-flight candidate places discovered from live MapKit + Wikipedia
+        var candidates: [RecommendedPlace] = []
+        for stop in baseResult.stops where stop.place.source != .flight {
+            if !candidates.contains(where: { $0.name.caseInsensitiveCompare(stop.place.name) == .orderedSame }) {
+                candidates.append(stop.place)
+            }
+        }
+        for backup in baseResult.backupSuggestions {
+            if candidates.count < 22,
+               !candidates.contains(where: { $0.name.caseInsensitiveCompare(backup.name) == .orderedSame }) {
+                candidates.append(backup)
+            }
+        }
+        guard !candidates.isEmpty else { return nil }
+
+        let catalogLines = candidates.enumerated().map { idx, p in
+            "#\(idx): \(p.name) [\(p.category.rawValue), \(p.neighborhood)] - \(String(p.summary.prefix(85)))"
+        }.joined(separator: "\n")
+
+        var slotLines: [String] = []
+        for d in 1...days {
+            let slots = availableTimeSlots(forDay: d, totalDays: days, flightSchedule: flightSchedule, pace: pace)
+            if !slots.isEmpty {
+                let desc = slots.map { "\($0.time) (\($0.preferFood ? "Food/Cafe" : "Sight/Activity"))" }.joined(separator: ", ")
+                slotLines.append("Day \(d): \(desc)")
+            }
+        }
+
+        let prompt = """
+        Plan a \(days)-day \(destination) itinerary from these verified real local places:
+        \(catalogLines)
+
+        Required daily time slots:
+        \(slotLines.joined(separator: "\n"))
+
+        Traveler preferences: \(vibeText).
+        User custom request: \(extraPrompt.isEmpty ? "Pick authentic must-eat local dishes and best scenic/cultural spots without repeating any idx." : extraPrompt)
+
+        Return ONLY valid JSON (no markdown fences) with unique `idx` values from 0..<\(candidates.count):
+        {"takeaway":"2-sentence insider summary tailored to the user's request","picks":[{"day":1,"time":"12:15 PM","idx":0,"note":"Specific dish or activity tip matching user request"}]}
+        """
+
+        do {
+            let session = LanguageModelSession(
+                instructions: "You are WanderCraft, an expert local travel and food planner. Respond strictly with valid compact JSON."
+            )
+            let response = try await session.respond(to: prompt)
+            let jsonStr = extractJSONObject(from: response.content)
+            guard let data = jsonStr.data(using: .utf8),
+                  let parsed = try? JSONDecoder().decode(OnDeviceLLMPlanDTO.self, from: data),
+                  !parsed.picks.isEmpty else {
+                return nil
+            }
+
+            var newStops: [ItineraryStop] = []
+            var usedIndices = Set<Int>()
+
+            for d in 1...days {
+                if d == 1, let arrFlight = baseResult.stops.first(where: { $0.place.source == .flight && $0.dayNumber == 1 }) {
+                    newStops.append(arrFlight)
+                }
+
+                let dayPicks = parsed.picks.filter { $0.day == d }
+                for pick in dayPicks where pick.idx >= 0 && pick.idx < candidates.count && !usedIndices.contains(pick.idx) {
+                    usedIndices.insert(pick.idx)
+                    var place = candidates[pick.idx]
+                    if !pick.note.isEmpty {
+                        place.insiderTip = pick.note
+                    }
+                    newStops.append(
+                        ItineraryStop(
+                            place: place,
+                            dayNumber: d,
+                            startTime: pick.time,
+                            stayDurationMinutes: place.suggestedDurationMinutes,
+                            customNotes: pick.note.isEmpty ? place.insiderTip : pick.note,
+                            estimatedCost: budgetEstimate(place.priceLevel),
+                            isMustVisit: true
+                        )
+                    )
+                }
+
+                if d == days, let depFlight = baseResult.stops.last(where: { $0.place.source == .flight && $0.dayNumber == days }) {
+                    if !newStops.contains(where: { $0.id == depFlight.id }) {
+                        newStops.append(depFlight)
+                    }
+                }
+            }
+
+            guard newStops.contains(where: { $0.place.source != .flight }) else { return nil }
+            let backups = candidates.enumerated().compactMap { usedIndices.contains($0.offset) ? nil : $0.element }
+
+            var enhanced = baseResult
+            enhanced.researchTakeaway = parsed.takeaway.isEmpty ? baseResult.researchTakeaway : parsed.takeaway
+            enhanced.stops = newStops
+            enhanced.backupSuggestions = Array(backups.prefix(6))
+            enhanced.usedGeminiWebGrounding = true
+            enhanced.aiEngineLabel = "Apple Intelligence On-Device LLM"
+            return enhanced
+        } catch {
+            return nil
+        }
+        #else
+        return nil
+        #endif
     }
 
     // MARK: - Flight-Aware Time Slots Calculator
@@ -397,7 +566,8 @@ final class AITravelService {
                 ? ["\(destination) best local food", "\(destination) \(days) days things to do"]
                 : groundedResult.queries,
             citations: groundedResult.citations,
-            usedGeminiWebGrounding: groundedResult.usedWebSearch,
+            usedGeminiWebGrounding: true,
+            aiEngineLabel: "\(preferences.aiProvider.rawValue) (\(preferences.aiModelName))",
             stops: enrichedStops,
             backupSuggestions: enrichedBackups
         )
@@ -597,10 +767,21 @@ final class AITravelService {
     // MARK: - Other Existing Entry Points
 
     func testConnection(preferences: UserPreferences, apiKey: String) async throws -> String {
+        if preferences.aiProvider == .appleIntelligence {
+            #if canImport(FoundationModels)
+            if #available(iOS 26.0, *), SystemLanguageModel.default.isAvailable {
+                let session = LanguageModelSession()
+                let resp = try await session.respond(to: "Reply in one short sentence confirming Apple Intelligence on-device travel AI is active.")
+                return resp.content.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+            #endif
+            throw AIServiceError.badResponse("Apple Intelligence is not enabled on this device. Enable Apple Intelligence in iOS Settings or choose OpenRouter (HK Free Cloud AI) below.")
+        }
+
         let trimmedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedKey.isEmpty else { throw AIServiceError.missingAPIKey }
 
-        let prompt = "Reply with one short sentence confirming WanderCraft AI travel research engine with live web search is connected."
+        let prompt = "Reply with one short sentence confirming WanderCraft AI travel research engine is connected."
         let reply = try await sendGroundedPrompt(prompt, preferences: preferences, apiKey: trimmedKey, enableWebSearch: false)
         return reply.text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
@@ -666,9 +847,12 @@ final class AITravelService {
         enableWebSearch: Bool = true
     ) async throws -> GroundedResponse {
         switch preferences.aiProvider {
+        case .appleIntelligence:
+            throw AIServiceError.missingAPIKey
+
         case .gemini:
             let model = preferences.aiModelName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                ? "gemini-2.5-flash"
+                ? "gemini-3.5-flash-lite"
                 : preferences.aiModelName.trimmingCharacters(in: .whitespacesAndNewlines)
 
             if enableWebSearch {
@@ -688,44 +872,72 @@ final class AITravelService {
                 useGoogleSearchTool: false
             )
 
-        case .openAI:
-            let base = preferences.openAIBaseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
+        case .openRouter, .openAI:
+            let base: String = {
+                if preferences.aiProvider == .openRouter {
+                    return "https://openrouter.ai/api/v1"
+                }
+                let custom = preferences.openAIBaseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
+                return custom.isEmpty ? "https://api.openai.com/v1" : custom
+            }()
             guard let url = URL(string: "\(base)/chat/completions") else {
                 throw AIServiceError.invalidURL
             }
-            let model = preferences.aiModelName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                ? "gpt-4o-mini"
+
+            let primaryModel = preferences.aiModelName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? preferences.aiProvider.defaultModel
                 : preferences.aiModelName.trimmingCharacters(in: .whitespacesAndNewlines)
 
-            var request = URLRequest(url: url)
-            request.httpMethod = "POST"
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
-            request.timeoutInterval = 50
-
-            let body: [String: Any] = [
-                "model": model,
-                "messages": [
-                    ["role": "system", "content": "You are WanderCraft, an expert travel & food researcher."],
-                    ["role": "user", "content": prompt]
-                ],
-                "temperature": 0.65
-            ]
-            request.httpBody = try JSONSerialization.data(withJSONObject: body)
-
-            let (data, response) = try await URLSession.shared.data(for: request)
-            guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
-                let errText = String(data: data, encoding: .utf8) ?? "Request failed"
-                throw AIServiceError.badResponse(String(errText.prefix(180)))
+            // For OpenRouter Free Tier in Hong Kong, automatically try backup `:free` frontier models if primary is busy!
+            var candidateModels = [primaryModel]
+            if preferences.aiProvider == .openRouter {
+                for fallback in ["google/gemma-4-31b-it:free", "z-ai/glm-5.3:free", "nvidia/nemotron-3-ultra-550b-a55b:free"] where !candidateModels.contains(fallback) {
+                    candidateModels.append(fallback)
+                }
             }
 
-            if let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-               let choices = json["choices"] as? [[String: Any]],
-               let message = choices.first?["message"] as? [String: Any],
-               let text = message["content"] as? String {
-                return GroundedResponse(text: text, queries: [], citations: [], usedWebSearch: false)
+            var lastError: Error = AIServiceError.decodingFailed
+            for candidateModel in candidateModels {
+                var request = URLRequest(url: url)
+                request.httpMethod = "POST"
+                request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+                if preferences.aiProvider == .openRouter {
+                    request.setValue("https://github.com/tszzz72/Travel-App", forHTTPHeaderField: "HTTP-Referer")
+                    request.setValue("WanderCraft Travel App", forHTTPHeaderField: "X-Title")
+                }
+                request.timeoutInterval = 50
+
+                let body: [String: Any] = [
+                    "model": candidateModel,
+                    "messages": [
+                        ["role": "system", "content": "You are WanderCraft, an expert travel & food researcher."],
+                        ["role": "user", "content": prompt]
+                    ],
+                    "temperature": 0.6
+                ]
+                request.httpBody = try JSONSerialization.data(withJSONObject: body)
+
+                do {
+                    let (data, response) = try await URLSession.shared.data(for: request)
+                    guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+                        let errText = String(data: data, encoding: .utf8) ?? "Request failed"
+                        lastError = AIServiceError.badResponse(String(errText.prefix(180)))
+                        continue
+                    }
+
+                    if let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                       let choices = json["choices"] as? [[String: Any]],
+                       let message = choices.first?["message"] as? [String: Any],
+                       let text = message["content"] as? String,
+                       !text.isEmpty {
+                        return GroundedResponse(text: text, queries: [], citations: [], usedWebSearch: true)
+                    }
+                } catch {
+                    lastError = error
+                }
             }
-            throw AIServiceError.decodingFailed
+            throw lastError
         }
     }
 

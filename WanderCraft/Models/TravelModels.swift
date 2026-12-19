@@ -134,11 +134,11 @@ struct FlightLookupInfo: Codable, Hashable {
 
 struct FlightScheduleInput: Codable, Hashable {
     var includeFlights: Bool = true
-    var arrivalFlightNumber: String = "UO550"
-    var arrivalTimeMinutesFromMidnight: Int = 9 * 60 + 30    // 09:30 AM landing
+    var arrivalFlightNumber: String = "UO558"
+    var arrivalTimeMinutesFromMidnight: Int = 8 * 60 + 55    // 08:55 AM landing (HKG -> DAD)
     var arrivalLookupInfo: FlightLookupInfo? = nil
     var departureFlightNumber: String = "UO553"
-    var departureTimeMinutesFromMidnight: Int = 18 * 60 + 5  // 06:05 PM takeoff
+    var departureTimeMinutesFromMidnight: Int = 18 * 60 + 5  // 06:05 PM takeoff (DAD -> HKG)
     var departureLookupInfo: FlightLookupInfo? = nil
 
     /// Buffer ~90 mins after landing for immigration, luggage & hotel bag drop
@@ -193,6 +193,7 @@ struct AIResearchPlanResult: Identifiable, Codable, Hashable {
     var searchQueriesUsed: [String]
     var citations: [WebResearchCitation]
     var usedGeminiWebGrounding: Bool
+    var aiEngineLabel: String? = nil
     var stops: [ItineraryStop]
     var backupSuggestions: [RecommendedPlace]
 
@@ -537,6 +538,8 @@ struct Trip: Identifiable, Codable, Hashable {
 }
 
 enum AIProvider: String, CaseIterable, Codable, Identifiable {
+    case appleIntelligence = "Apple Intelligence (Built-in AI)"
+    case openRouter = "OpenRouter (HK Free Cloud AI)"
     case gemini = "Google Gemini"
     case openAI = "OpenAI Compatible"
 
@@ -544,8 +547,17 @@ enum AIProvider: String, CaseIterable, Codable, Identifiable {
 
     var defaultModel: String {
         switch self {
-        case .gemini: return "gemini-2.5-flash"
+        case .appleIntelligence: return "apple-foundation-on-device"
+        case .openRouter: return "google/gemma-4-31b-it:free"
+        case .gemini: return "gemini-3.5-flash-lite"
         case .openAI: return "gpt-4o-mini"
+        }
+    }
+
+    var defaultBaseURL: String {
+        switch self {
+        case .openRouter: return "https://openrouter.ai/api/v1"
+        default: return "https://api.openai.com/v1"
         }
     }
 }
@@ -572,7 +584,7 @@ struct UserPreferences: Codable {
     var favoriteCategories: [PlaceCategory] = [.food, .hiddenGem, .photoSpot]
     var pace: TravelPace = .balanced
     var preferredBudget: BudgetLevel = .moderate
-    var aiProvider: AIProvider = .gemini
-    var aiModelName: String = "gemini-2.5-flash"
-    var openAIBaseURL: String = "https://api.openai.com/v1"
+    var aiProvider: AIProvider = .appleIntelligence
+    var aiModelName: String = "apple-foundation-on-device"
+    var openAIBaseURL: String = "https://openrouter.ai/api/v1"
 }
