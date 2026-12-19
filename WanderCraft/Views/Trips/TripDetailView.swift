@@ -247,6 +247,12 @@ struct TripDetailView: View {
                 .sheet(item: $activeFriendsSheetSection) { section in
                     TripFriendsAndSplitSheet(tripID: trip.id, activeSection: section)
                 }
+                .onAppear {
+                    applyWidgetDeepLinkFocusIfNeeded(for: trip)
+                }
+                .onChange(of: store.pendingWidgetFocusStopID) { _, _ in
+                    applyWidgetDeepLinkFocusIfNeeded(for: trip)
+                }
                 .task(id: "\(trip.id)-\(trip.isCloudShared)") {
                     guard trip.isCloudShared else { return }
                     while !Task.isCancelled {
@@ -276,6 +282,19 @@ struct TripDetailView: View {
                     span: MKCoordinateSpan(latitudeDelta: 0.012, longitudeDelta: 0.012)
                 )
             )
+        }
+    }
+
+    private func applyWidgetDeepLinkFocusIfNeeded(for trip: Trip) {
+        if let targetDay = store.pendingWidgetFocusDay {
+            selectedTabDay = max(1, min(trip.totalDays, targetDay))
+            store.pendingWidgetFocusDay = nil
+        }
+        if let targetStopID = store.pendingWidgetFocusStopID {
+            store.pendingWidgetFocusStopID = nil
+            if let match = trip.stops.first(where: { $0.id == targetStopID }) {
+                focusMapOnStop(match)
+            }
         }
     }
 
@@ -450,9 +469,28 @@ struct TripDetailView: View {
                         .foregroundStyle(WCTheme.obsidian)
                         .lineLimit(1)
                 }
-                .padding(.horizontal, 12)
+                .padding(.horizontal, 11)
                 .frame(height: 36)
                 .background(WCTheme.subtlePill, in: Capsule())
+            }
+            .buttonStyle(.plain)
+
+            let pinned = store.isPinnedToWidget(trip.id)
+            Button {
+                store.pinTripToWidget(trip.id)
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: pinned ? "apps.iphone" : "rectangle.on.rectangle")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(pinned ? .white : WCTheme.obsidian)
+                    Text(pinned ? "Widget ✓" : "Widget")
+                        .font(.system(size: 11.5, weight: .bold, design: .rounded))
+                        .foregroundStyle(pinned ? .white : WCTheme.obsidian)
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, 10)
+                .frame(height: 36)
+                .background(pinned ? WCTheme.obsidian : WCTheme.subtlePill, in: Capsule())
             }
             .buttonStyle(.plain)
         }
@@ -577,6 +615,9 @@ struct TripDetailView: View {
                         onTapFocusMap: { focusMapOnStop(stop) },
                         onTapDirectionsFromMe: {
                             activeLegDirections = LegDirectionsSheetItem(fromPlace: nil, toPlace: stop.place)
+                        },
+                        onToggleCompleted: {
+                            store.toggleStopCompleted(in: trip.id, stopID: stop.id)
                         },
                         onTapEdit: { editingStop = stop },
                         onAdjustStay: { delta in
@@ -766,6 +807,7 @@ struct FunlidayStopTimelineCard: View {
     let routeSkyBlue: Color
     let onTapFocusMap: () -> Void
     let onTapDirectionsFromMe: () -> Void
+    let onToggleCompleted: () -> Void
     let onTapEdit: () -> Void
     let onAdjustStay: (Int) -> Void
 
@@ -776,11 +818,17 @@ struct FunlidayStopTimelineCard: View {
                 Button(action: onTapFocusMap) {
                     ZStack {
                         Circle()
-                            .fill(isFocusedOnMap ? WCTheme.obsidian : routeSkyBlue)
+                            .fill(stop.isCompleted ? Color.green : (isFocusedOnMap ? WCTheme.obsidian : routeSkyBlue))
                             .frame(width: 28, height: 28)
-                        Text("\(orderNumber)")
-                            .font(.system(size: 13, weight: .black, design: .rounded))
-                            .foregroundStyle(.white)
+                        if stop.isCompleted {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 12, weight: .black))
+                                .foregroundStyle(.white)
+                        } else {
+                            Text("\(orderNumber)")
+                                .font(.system(size: 13, weight: .black, design: .rounded))
+                                .foregroundStyle(.white)
+                        }
                     }
                 }
                 .buttonStyle(.plain)
@@ -788,15 +836,17 @@ struct FunlidayStopTimelineCard: View {
                 TravelPhotoView(urlString: stop.place.resolvedPhotoURL, category: stop.place.category)
                     .frame(width: 60, height: 60)
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .opacity(stop.isCompleted ? 0.65 : 1.0)
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text(stop.formattedTimeWindow)
                         .font(.system(size: 11.5, weight: .bold, design: .monospaced))
-                        .foregroundStyle(routeSkyBlue)
+                        .foregroundStyle(stop.isCompleted ? .green : routeSkyBlue)
 
                     Text(stop.place.name)
                         .font(.system(size: 16, weight: .bold, design: .rounded))
-                        .foregroundStyle(WCTheme.obsidian)
+                        .foregroundStyle(stop.isCompleted ? WCTheme.secondaryInk : WCTheme.obsidian)
+                        .strikethrough(stop.isCompleted, color: WCTheme.secondaryInk)
                         .lineLimit(1)
 
                     Text("\(stop.place.category.rawValue) · \(stop.place.neighborhood)")
@@ -806,6 +856,16 @@ struct FunlidayStopTimelineCard: View {
                 }
 
                 Spacer(minLength: 0)
+
+                // 1-Tap Check-off (instantly advances iPhone Widget to your next stop!)
+                Button(action: onToggleCompleted) {
+                    Image(systemName: stop.isCompleted ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 19, weight: .semibold))
+                        .foregroundStyle(stop.isCompleted ? Color.green : WCTheme.secondaryInk.opacity(0.45))
+                        .frame(width: 32, height: 34)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(stop.isCompleted ? "Mark unvisited" : "Mark visited and advance widget")
 
                 // On-Demand "How do I get here right now?" button (No forced step-by-step check-in!)
                 Button(action: onTapDirectionsFromMe) {

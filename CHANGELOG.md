@@ -2,6 +2,9 @@
 
 All notable changes to **WanderCraft** are recorded in this file and tracked via Git commits.
 
+## [0.9.0] - 2026-12-19
+- Add iPhone Home Screen & Lock Screen Next-Stop Widget (WanderCraftWidgetExtension) with instant offline Keychain sync, time-aware progression, and 1-tap stop check-off
+
 ## [0.8.1] - 2026-12-19
 - Enable live Hong Kong Cloud Firestore sync, embed slim trip packet in QR codes, and polish compact-screen UI
 

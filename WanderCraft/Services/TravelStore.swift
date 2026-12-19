@@ -21,6 +21,9 @@ final class TravelStore {
     // UI navigation & toast feedback
     var selectedTab: Int = 0
     var pendingOpenedTripID: UUID? = nil
+    var pendingWidgetFocusDay: Int? = nil
+    var pendingWidgetFocusStopID: UUID? = nil
+    var pinnedWidgetTripID: UUID? = nil
     var activeToast: String? = nil
     var isSearchingMap: Bool = false
     var isGeneratingAI: Bool = false
@@ -37,6 +40,7 @@ final class TravelStore {
     private let flightAPIKeyStorageKey = "wandercraft.flight.apiKey"
     private let googleUserStorageKey = "wandercraft.auth.googleUser"
     private let googleClientIDStorageKey = "wandercraft.auth.googleClientID"
+    private let pinnedWidgetTripKey = "wandercraft.widget.pinnedTripID"
 
     init() {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
@@ -135,6 +139,7 @@ final class TravelStore {
         }
 
         showToast("Signed out of Google Account")
+        refreshWidgetSnapshot()
     }
 
     var hasAPIKey: Bool {
@@ -460,6 +465,28 @@ final class TravelStore {
 
     func handleIncomingURL(_ url: URL) {
         guard url.scheme?.lowercased() == "wandercraft" else { return }
+        if url.host?.lowercased() == "widget" {
+            let comps = URLComponents(url: url, resolvingAgainstBaseURL: false)
+            if let tripIDStr = comps?.queryItems?.first(where: { $0.name == "tripID" })?.value,
+               let uuid = UUID(uuidString: tripIDStr),
+               trips.contains(where: { $0.id == uuid }) {
+                if let dayStr = comps?.queryItems?.first(where: { $0.name == "day" })?.value,
+                   let dayVal = Int(dayStr) {
+                    pendingWidgetFocusDay = dayVal
+                }
+                if let stopStr = comps?.queryItems?.first(where: { $0.name == "stopID" })?.value,
+                   let sUUID = UUID(uuidString: stopStr) {
+                    pendingWidgetFocusStopID = sUUID
+                }
+                selectedTab = 1
+                pendingOpenedTripID = uuid
+            } else if let firstTrip = trips.first {
+                selectedTab = 1
+                pendingOpenedTripID = firstTrip.id
+            }
+            return
+        }
+
         Task {
             do {
                 _ = try await joinSharedTrip(rawInput: url.absoluteString)
@@ -609,7 +636,89 @@ final class TravelStore {
         guard let tIdx = trips.firstIndex(where: { $0.id == tripID }),
               let sIdx = trips[tIdx].stops.firstIndex(where: { $0.id == stopID }) else { return }
         trips[tIdx].stops[sIdx].isCompleted.toggle()
-        saveTrips()
+        let isDone = trips[tIdx].stops[sIdx].isCompleted
+        let placeName = trips[tIdx].stops[sIdx].place.name
+        saveTrips(changedTripID: tripID)
+        showToast(isDone ? "✓ Checked off \(placeName) · Widget updated!" : "Unchecked \(placeName)")
+    }
+
+    // MARK: - iPhone Home & Lock Screen Next-Stop Widget Sync (v0.9.0)
+
+    func isPinnedToWidget(_ tripID: UUID) -> Bool {
+        if let pinned = pinnedWidgetTripID, trips.contains(where: { $0.id == pinned }) {
+            return pinned == tripID
+        }
+        return trips.first?.id == tripID
+    }
+
+    func pinTripToWidget(_ tripID: UUID) {
+        pinnedWidgetTripID = tripID
+        UserDefaults.standard.set(tripID.uuidString, forKey: pinnedWidgetTripKey)
+        refreshWidgetSnapshot()
+        if let trip = trips.first(where: { $0.id == tripID }) {
+            showToast("📱 Showing \"\(trip.title)\" on iPhone Widget!")
+        }
+    }
+
+    func refreshWidgetSnapshot() {
+        let targetTrip: Trip? = {
+            if let pinned = pinnedWidgetTripID,
+               let match = trips.first(where: { $0.id == pinned }) {
+                return match
+            }
+            return trips.first
+        }()
+
+        guard let trip = targetTrip else { return }
+
+        var builtItems: [WidgetStopItem] = []
+        for day in 1...max(1, trip.totalDays) {
+            let dayStops = trip.stops(forDay: day).filter { $0.place.source != .flight }
+            let dateStr = trip.formattedDate(forDay: day)
+            for (idx, stop) in dayStops.enumerated() {
+                let endMins: Int? = {
+                    if let parsedEnd = WidgetBridgeStore.parseMinutesFromMidnight(stop.endTime) {
+                        return parsedEnd
+                    }
+                    if let parsedStart = WidgetBridgeStore.parseMinutesFromMidnight(stop.startTime) {
+                        return min(1439, parsedStart + stop.effectiveStayMinutes)
+                    }
+                    return nil
+                }()
+
+                builtItems.append(
+                    WidgetStopItem(
+                        id: stop.id.uuidString,
+                        orderNumber: idx + 1,
+                        dayNumber: day,
+                        dateLabel: dateStr,
+                        name: stop.place.name,
+                        categoryName: stop.place.category.rawValue,
+                        categoryIcon: stop.place.category.icon,
+                        neighborhood: stop.place.neighborhood,
+                        startTime: stop.startTime,
+                        endTime: stop.endTime,
+                        stayDurationLabel: stop.formattedStayDuration,
+                        travelMinutesToNext: stop.travelMinutesToNext,
+                        insiderTip: stop.customNotes.isEmpty ? stop.place.insiderTip : stop.customNotes,
+                        isCompleted: stop.isCompleted,
+                        endMinutesFromMidnight: endMins
+                    )
+                )
+            }
+        }
+
+        let activeDay = builtItems.first(where: { !$0.isCompleted })?.dayNumber ?? 1
+        let snapshot = WidgetTripSnapshot(
+            tripID: trip.id.uuidString,
+            tripTitle: trip.title,
+            destinationCity: trip.destinationCity,
+            totalDays: trip.totalDays,
+            activeDay: activeDay,
+            updatedAt: Date(),
+            upcomingStops: builtItems
+        )
+        WidgetBridgeStore.publishSnapshot(snapshot)
     }
 
     func deleteStop(in tripID: UUID, stopID: UUID) {
@@ -1036,6 +1145,11 @@ final class TravelStore {
 
         self.apiKey = UserDefaults.standard.string(forKey: apiKeyStorageKey) ?? ""
         self.flightAPIKey = UserDefaults.standard.string(forKey: flightAPIKeyStorageKey) ?? ""
+        if let pinnedStr = UserDefaults.standard.string(forKey: pinnedWidgetTripKey),
+           let pinnedUUID = UUID(uuidString: pinnedStr) {
+            self.pinnedWidgetTripID = pinnedUUID
+        }
+        refreshWidgetSnapshot()
 
         // Automatically sync any cloud-shared trips on launch so pre-existing codes (e.g. WC-NGAVBS) publish to live cloud
         let sharedIDs = self.trips.filter(\.isCloudShared).map(\.id)
@@ -1093,6 +1207,7 @@ final class TravelStore {
         if let data = try? JSONEncoder().encode(trips) {
             try? data.write(to: activeTripsFileURL, options: .atomic)
         }
+        refreshWidgetSnapshot()
     }
 
     private func saveSavedIDs() {
