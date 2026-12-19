@@ -2,6 +2,9 @@
 
 All notable changes to **WanderCraft** are recorded in this file and tracked via Git commits.
 
+## [0.7.0] - 2026-12-19
+- Add zero-cost native Sign in with Google (OAuth 2.0 + PKCE) with Google profile badge and per-account trip persistence
+
 ## [0.6.0] - 2026-12-19
 - Add 4-tier automatic Flight Number Lookup (Airline Timetables + Gemini Web Search + ADSBdb Open Aviation + optional AirLabs Live Terminal/Gate API) with auto-time & destination sync
 

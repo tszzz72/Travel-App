@@ -13,6 +13,11 @@ final class TravelStore {
     var apiKey: String = ""
     var flightAPIKey: String = ""
 
+    // Native Zero-Cost Sign in with Google (OAuth 2.0 + PKCE)
+    var currentUser: GoogleUserProfile? = nil
+    var googleClientID: String = ""
+    var isSigningIn: Bool = false
+
     // UI navigation & toast feedback
     var selectedTab: Int = 0
     var activeToast: String? = nil
@@ -22,18 +27,108 @@ final class TravelStore {
     var researchStageMessage: String = "Searching online guides..."
     var activeResearchResult: AIResearchPlanResult? = nil
 
+    private let docsDir: URL
     private let placesFileURL: URL
     private let tripsFileURL: URL
     private let savedIDsKey = "wandercraft.savedPlaceIDs"
     private let prefsKey = "wandercraft.preferences"
     private let apiKeyStorageKey = "wandercraft.ai.apiKey"
     private let flightAPIKeyStorageKey = "wandercraft.flight.apiKey"
+    private let googleUserStorageKey = "wandercraft.auth.googleUser"
+    private let googleClientIDStorageKey = "wandercraft.auth.googleClientID"
 
     init() {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
+        self.docsDir = docs
         self.placesFileURL = docs.appendingPathComponent("wandercraft_places_v3.json")
         self.tripsFileURL = docs.appendingPathComponent("wandercraft_trips_v3.json")
         loadAll()
+    }
+
+    var isSignedIn: Bool {
+        currentUser != nil
+    }
+
+    var hasGoogleClientID: Bool {
+        !googleClientID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private var activeTripsFileURL: URL {
+        if let user = currentUser {
+            let safeID = user.id.replacingOccurrences(of: "/", with: "_")
+            return docsDir.appendingPathComponent("wandercraft_trips_v3_\(safeID).json")
+        }
+        return tripsFileURL
+    }
+
+    private var activeSavedIDsKey: String {
+        if let user = currentUser {
+            return "\(savedIDsKey).\(user.id)"
+        }
+        return savedIDsKey
+    }
+
+    // MARK: - Sign in with Google ($0 Free OAuth 2.0 + PKCE)
+
+    func signInWithGoogle() async throws {
+        isSigningIn = true
+        defer { isSigningIn = false }
+
+        // Preserve any guest/current work first
+        let previousTrips = trips
+        let previousSavedIDs = savedPlaceIDs
+        saveTrips()
+        saveSavedIDs()
+        savePreferencesAndKey()
+
+        let profile = try await GoogleAuthService.shared.signInWithGoogle(rawClientID: googleClientID)
+        currentUser = profile
+        saveGoogleUser()
+
+        // Load or merge existing trips into this Google Account's dedicated profile file
+        let accountURL = activeTripsFileURL
+        if let data = try? Data(contentsOf: accountURL),
+           var accountTrips = try? JSONDecoder().decode([Trip].self, from: data) {
+            for guestTrip in previousTrips where !accountTrips.contains(where: { $0.id == guestTrip.id }) {
+                accountTrips.append(guestTrip)
+            }
+            self.trips = accountTrips
+        } else {
+            self.trips = previousTrips
+        }
+        saveTrips()
+
+        if let accountSavedStrings = UserDefaults.standard.stringArray(forKey: activeSavedIDsKey) {
+            let accountSet = Set(accountSavedStrings.compactMap(UUID.init(uuidString:)))
+            self.savedPlaceIDs = accountSet.union(previousSavedIDs)
+        } else {
+            self.savedPlaceIDs = previousSavedIDs
+        }
+        saveSavedIDs()
+
+        showToast("Welcome, \(profile.name)!")
+    }
+
+    func signOutGoogle() {
+        saveTrips()
+        saveSavedIDs()
+        currentUser = nil
+        UserDefaults.standard.removeObject(forKey: googleUserStorageKey)
+
+        if let data = try? Data(contentsOf: tripsFileURL),
+           let decoded = try? JSONDecoder().decode([Trip].self, from: data) {
+            self.trips = decoded
+        } else {
+            self.trips = CuratedPlacesData.starterTrips()
+        }
+
+        if let savedStrings = UserDefaults.standard.stringArray(forKey: savedIDsKey) {
+            self.savedPlaceIDs = Set(savedStrings.compactMap(UUID.init(uuidString:)))
+        } else {
+            self.savedPlaceIDs = []
+        }
+
+        showToast("Signed out of Google Account")
     }
 
     var hasAPIKey: Bool {
@@ -589,6 +684,15 @@ final class TravelStore {
         }
         UserDefaults.standard.set(apiKey, forKey: apiKeyStorageKey)
         UserDefaults.standard.set(flightAPIKey, forKey: flightAPIKeyStorageKey)
+        UserDefaults.standard.set(googleClientID, forKey: googleClientIDStorageKey)
+    }
+
+    private func saveGoogleUser() {
+        if let currentUser, let data = try? JSONEncoder().encode(currentUser) {
+            UserDefaults.standard.set(data, forKey: googleUserStorageKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: googleUserStorageKey)
+        }
     }
 
     func showToast(_ message: String) {
@@ -606,6 +710,12 @@ final class TravelStore {
     }
 
     private func loadAll() {
+        if let userData = UserDefaults.standard.data(forKey: googleUserStorageKey),
+           let decodedUser = try? JSONDecoder().decode(GoogleUserProfile.self, from: userData) {
+            self.currentUser = decodedUser
+        }
+        self.googleClientID = UserDefaults.standard.string(forKey: googleClientIDStorageKey) ?? ""
+
         if let data = try? Data(contentsOf: placesFileURL),
            let decoded = try? JSONDecoder().decode([RecommendedPlace].self, from: data),
            !decoded.isEmpty {
@@ -615,16 +725,22 @@ final class TravelStore {
             savePlaces()
         }
 
-        if let data = try? Data(contentsOf: tripsFileURL),
+        if let data = try? Data(contentsOf: activeTripsFileURL),
            let decoded = try? JSONDecoder().decode([Trip].self, from: data) {
             self.trips = decoded
+        } else if let guestData = try? Data(contentsOf: tripsFileURL),
+                  let guestDecoded = try? JSONDecoder().decode([Trip].self, from: guestData) {
+            self.trips = guestDecoded
+            saveTrips()
         } else {
             self.trips = CuratedPlacesData.starterTrips()
             saveTrips()
         }
 
-        if let savedStrings = UserDefaults.standard.stringArray(forKey: savedIDsKey) {
+        if let savedStrings = UserDefaults.standard.stringArray(forKey: activeSavedIDsKey) {
             self.savedPlaceIDs = Set(savedStrings.compactMap(UUID.init(uuidString:)))
+        } else if let guestStrings = UserDefaults.standard.stringArray(forKey: savedIDsKey) {
+            self.savedPlaceIDs = Set(guestStrings.compactMap(UUID.init(uuidString:)))
         }
 
         if let prefData = UserDefaults.standard.data(forKey: prefsKey),
@@ -644,12 +760,12 @@ final class TravelStore {
 
     private func saveTrips() {
         if let data = try? JSONEncoder().encode(trips) {
-            try? data.write(to: tripsFileURL, options: .atomic)
+            try? data.write(to: activeTripsFileURL, options: .atomic)
         }
     }
 
     private func saveSavedIDs() {
         let strings = savedPlaceIDs.map(\.uuidString)
-        UserDefaults.standard.set(strings, forKey: savedIDsKey)
+        UserDefaults.standard.set(strings, forKey: activeSavedIDsKey)
     }
 }

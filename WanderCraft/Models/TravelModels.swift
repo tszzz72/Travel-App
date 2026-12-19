@@ -323,6 +323,24 @@ enum AIProvider: String, CaseIterable, Codable, Identifiable {
     }
 }
 
+struct GoogleUserProfile: Codable, Hashable, Identifiable {
+    var id: String          // Google 'sub' unique subject ID
+    var name: String
+    var email: String
+    var pictureURL: String?
+    var accessToken: String
+    var refreshToken: String?
+    var signedInAt: Date
+
+    var initials: String {
+        let parts = name.split(separator: " ")
+        if parts.count >= 2 {
+            return "\(parts[0].prefix(1))\(parts[1].prefix(1))".uppercased()
+        }
+        return String(name.prefix(2)).uppercased()
+    }
+}
+
 struct UserPreferences: Codable {
     var favoriteCategories: [PlaceCategory] = [.food, .hiddenGem, .photoSpot]
     var pace: TravelPace = .balanced

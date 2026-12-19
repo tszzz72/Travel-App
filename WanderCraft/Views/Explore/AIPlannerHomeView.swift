@@ -68,6 +68,7 @@ struct AIPlannerHomeView: View {
     @State private var activeCitationURL: InAppWebReaderSheet? = nil
     @State private var showSourcesList: Bool = false
     @State private var launchedNavigatorTrip: Trip? = nil
+    @State private var showAccountSheet: Bool = false
 
     private let quickCities = ["Da Nang", "Hoi An", "Osaka", "Taipei", "Bangkok", "Tokyo", "Seoul"]
     private let quickDayOptions = [2, 3, 4, 5, 7]
@@ -167,6 +168,9 @@ struct AIPlannerHomeView: View {
         .sheet(item: $activeCitationURL) { reader in
             reader.ignoresSafeArea()
         }
+        .sheet(isPresented: $showAccountSheet) {
+            AccountAuthSheet()
+        }
         .fullScreenCover(item: $launchedNavigatorTrip) { savedTrip in
             InAppTripNavigatorView(tripID: savedTrip.id, stops: savedTrip.stops)
         }
@@ -193,23 +197,34 @@ struct AIPlannerHomeView: View {
 
             Spacer()
 
-            Button {
-                store.selectedTab = 2
-            } label: {
-                HStack(spacing: 5) {
-                    Circle()
-                        .fill(store.hasAPIKey ? WCTheme.mintSticker : Color.orange)
-                        .frame(width: 7, height: 7)
-                    Text(store.hasAPIKey ? "Gemini Live" : "Web + Maps")
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
+            HStack(spacing: 8) {
+                Button {
+                    store.selectedTab = 2
+                } label: {
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(store.hasAPIKey ? WCTheme.mintSticker : Color.orange)
+                            .frame(width: 7, height: 7)
+                        Text(store.hasAPIKey ? "Gemini Live" : "Web + Maps")
+                            .font(.system(size: 11, weight: .bold, design: .rounded))
+                    }
+                    .padding(.horizontal, 10)
+                    .frame(height: 32)
+                    .background(Color.white, in: Capsule())
+                    .foregroundStyle(WCTheme.obsidian)
+                    .shadow(color: .black.opacity(0.05), radius: 6, y: 2)
                 }
-                .padding(.horizontal, 10)
-                .frame(height: 30)
-                .background(Color.white, in: Capsule())
-                .foregroundStyle(WCTheme.obsidian)
-                .shadow(color: .black.opacity(0.05), radius: 6, y: 2)
+                .buttonStyle(.plain)
+
+                Button {
+                    showAccountSheet = true
+                } label: {
+                    GoogleUserAvatarBadge(user: store.currentUser, size: 32)
+                        .shadow(color: .black.opacity(0.07), radius: 6, y: 2)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(store.isSignedIn ? "Google Account" : "Sign in with Google")
             }
-            .buttonStyle(.plain)
         }
         .padding(.horizontal, 4)
     }

@@ -10,12 +10,80 @@ struct SettingsView: View {
     @State private var testSucceeded: Bool = false
     @State private var showInAppAIStudio: Bool = false
     @State private var showInAppAirLabs: Bool = false
+    @State private var showAccountSheet: Bool = false
 
     var body: some View {
         @Bindable var bindableStore = store
 
         NavigationStack {
             Form {
+                // Account & Zero-Cost Sign in with Google
+                Section {
+                    if let user = store.currentUser {
+                        Button {
+                            showAccountSheet = true
+                        } label: {
+                            HStack(spacing: 12) {
+                                GoogleUserAvatarBadge(user: user, size: 44)
+
+                                VStack(alignment: .leading, spacing: 2) {
+                                    HStack(spacing: 5) {
+                                        Text(user.name)
+                                            .font(.subheadline.weight(.bold))
+                                            .foregroundStyle(.primary)
+                                        Image(systemName: "checkmark.circle.fill")
+                                            .font(.caption2)
+                                            .foregroundStyle(.green)
+                                    }
+                                    Text(user.email.isEmpty ? "Google Account Connected" : user.email)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+
+                                Spacer()
+
+                                Text("Manage")
+                                    .font(.caption.weight(.bold))
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 5)
+                                    .background(Color.secondary.opacity(0.12), in: Capsule())
+                                    .foregroundStyle(.primary)
+                            }
+                            .padding(.vertical, 4)
+                        }
+                        .buttonStyle(.plain)
+                    } else {
+                        Button {
+                            showAccountSheet = true
+                        } label: {
+                            HStack(spacing: 12) {
+                                GoogleGLogoMark(size: 20)
+                                    .frame(width: 40, height: 40)
+                                    .background(WCTheme.subtlePill, in: RoundedRectangle(cornerRadius: 12))
+
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Sign in with Google")
+                                        .font(.subheadline.weight(.bold))
+                                        .foregroundStyle(.primary)
+                                    Text("$0 Free forever · No credit card · Preserves guest trips")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+
+                                Spacer()
+
+                                Image(systemName: "chevron.right")
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(.secondary)
+                            }
+                            .padding(.vertical, 4)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                } header: {
+                    Text("Account (Free Google Sign-In)")
+                }
+
                 // Status Banner
                 Section {
                     HStack(spacing: 12) {
@@ -296,6 +364,9 @@ struct SettingsView: View {
                     InAppWebReaderSheet(url: url)
                         .ignoresSafeArea()
                 }
+            }
+            .sheet(isPresented: $showAccountSheet) {
+                AccountAuthSheet()
             }
         }
     }
