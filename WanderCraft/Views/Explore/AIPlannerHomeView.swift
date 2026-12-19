@@ -45,8 +45,10 @@ struct AIPlannerHomeView: View {
     @State private var destination: String = "Da Nang"
     @State private var days: Int = 3
     @State private var flightSchedule = FlightScheduleInput()
-    @State private var arrivalTimeDate: Date = Self.makeDate(hour: 13, minute: 30)
-    @State private var departureTimeDate: Date = Self.makeDate(hour: 17, minute: 30)
+    @State private var arrivalTimeDate: Date = Self.makeDate(hour: 9, minute: 30)
+    @State private var departureTimeDate: Date = Self.makeDate(hour: 18, minute: 5)
+    @State private var isLookingUpArrivalFlight: Bool = false
+    @State private var isLookingUpDepartureFlight: Bool = false
 
     @State private var selectedVibes: Set<String> = ["Local Street Food", "Scenic & Beaches"]
     @State private var extraPrompt: String = ""
@@ -90,6 +92,11 @@ struct AIPlannerHomeView: View {
         return (comps.hour ?? 12) * 60 + (comps.minute ?? 0)
     }
 
+    private static func dateFromMinutes(_ totalMinutes: Int) -> Date {
+        let clamped = ((totalMinutes % 1440) + 1440) % 1440
+        return makeDate(hour: clamped / 60, minute: clamped % 60)
+    }
+
     var body: some View {
         ZStack {
             WCTheme.canvas.ignoresSafeArea()
@@ -131,6 +138,16 @@ struct AIPlannerHomeView: View {
                 .padding(.horizontal, 16)
                 .padding(.top, 10)
                 .padding(.bottom, 108)
+            }
+        }
+        .onAppear {
+            if flightSchedule.arrivalLookupInfo == nil {
+                if let info1 = try? FlightLookupInfo.instantPreview(for: flightSchedule.arrivalFlightNumber) {
+                    flightSchedule.arrivalLookupInfo = info1
+                }
+                if let info2 = try? FlightLookupInfo.instantPreview(for: flightSchedule.departureFlightNumber) {
+                    flightSchedule.departureLookupInfo = info2
+                }
             }
         }
         .onChange(of: arrivalTimeDate) { _, newDate in
@@ -340,68 +357,132 @@ struct AIPlannerHomeView: View {
 
                 if flightSchedule.includeFlights {
                     VStack(spacing: 10) {
-                        // Outbound Arrival Row
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack(spacing: 10) {
+                        // Outbound Arrival Row + Auto Flight Lookup!
+                        VStack(alignment: .leading, spacing: 7) {
+                            HStack(spacing: 8) {
                                 Image(systemName: "airplane.arrival")
                                     .font(.system(size: 13, weight: .bold))
                                     .foregroundStyle(WCTheme.obsidian)
-                                    .frame(width: 22)
+                                    .frame(width: 20)
 
-                                Text("Day 1 Lands")
-                                    .font(.system(size: 12.5, weight: .bold, design: .rounded))
+                                Text("Outbound")
+                                    .font(.system(size: 12, weight: .bold, design: .rounded))
                                     .foregroundStyle(WCTheme.obsidian)
 
-                                TextField("Flight No. (e.g. UO 552)", text: $flightSchedule.arrivalFlightNumber)
-                                    .font(.system(size: 12.5, weight: .semibold, design: .monospaced))
+                                TextField("e.g. UO550, CX504", text: $flightSchedule.arrivalFlightNumber)
+                                    .font(.system(size: 12.5, weight: .bold, design: .monospaced))
                                     .textInputAutocapitalization(.characters)
+                                    .autocorrectionDisabled()
+                                    .submitLabel(.search)
+                                    .onSubmit { performFlightLookup(isArrival: true) }
                                     .padding(.horizontal, 9)
-                                    .frame(height: 30)
+                                    .frame(height: 32)
                                     .background(Color.white, in: RoundedRectangle(cornerRadius: 8))
 
-                                Spacer(minLength: 2)
+                                Button {
+                                    performFlightLookup(isArrival: true)
+                                } label: {
+                                    if isLookingUpArrivalFlight {
+                                        ProgressView().scaleEffect(0.7)
+                                            .frame(width: 48, height: 30)
+                                    } else {
+                                        Text("Lookup")
+                                            .font(.system(size: 11, weight: .bold, design: .rounded))
+                                            .padding(.horizontal, 9)
+                                            .frame(height: 30)
+                                            .background(WCTheme.obsidian, in: Capsule())
+                                            .foregroundStyle(.white)
+                                    }
+                                }
+                                .buttonStyle(.plain)
 
                                 DatePicker("", selection: $arrivalTimeDate, displayedComponents: .hourAndMinute)
                                     .labelsHidden()
                             }
 
-                            Text("→ ~90m for airport & hotel drop-off · Day 1 starts around **\(flightSchedule.formattedDay1StartTime)**")
+                            if let info = flightSchedule.arrivalLookupInfo {
+                                HStack(spacing: 6) {
+                                    Text("✈️ \(info.airlineName) · **\(info.routeBadge)** · Dep \(info.formattedDeparture) → Lands **\(info.formattedArrival)**")
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(WCTheme.obsidian)
+                                    if let term = info.terminalAndGate {
+                                        Text("(\(term))")
+                                            .font(.system(size: 10.5, weight: .semibold))
+                                            .foregroundStyle(WCTheme.secondaryInk)
+                                    }
+                                }
+                                .padding(.leading, 28)
+                            }
+
+                            Text("→ ~90m airport & hotel drop-off · Day 1 starts around **\(flightSchedule.formattedDay1StartTime)**")
                                 .font(.system(size: 11))
                                 .foregroundStyle(WCTheme.secondaryInk)
-                                .padding(.leading, 32)
+                                .padding(.leading, 28)
                         }
                         .padding(11)
                         .background(WCTheme.subtlePill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
 
-                        // Return Departure Row
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack(spacing: 10) {
+                        // Return Departure Row + Auto Flight Lookup!
+                        VStack(alignment: .leading, spacing: 7) {
+                            HStack(spacing: 8) {
                                 Image(systemName: "airplane.departure")
                                     .font(.system(size: 13, weight: .bold))
                                     .foregroundStyle(WCTheme.obsidian)
-                                    .frame(width: 22)
+                                    .frame(width: 20)
 
-                                Text("Day \(days) Departs")
-                                    .font(.system(size: 12.5, weight: .bold, design: .rounded))
+                                Text("Return")
+                                    .font(.system(size: 12, weight: .bold, design: .rounded))
                                     .foregroundStyle(WCTheme.obsidian)
 
-                                TextField("Flight No. (e.g. UO 553)", text: $flightSchedule.departureFlightNumber)
-                                    .font(.system(size: 12.5, weight: .semibold, design: .monospaced))
+                                TextField("e.g. UO553, CX505", text: $flightSchedule.departureFlightNumber)
+                                    .font(.system(size: 12.5, weight: .bold, design: .monospaced))
                                     .textInputAutocapitalization(.characters)
+                                    .autocorrectionDisabled()
+                                    .submitLabel(.search)
+                                    .onSubmit { performFlightLookup(isArrival: false) }
                                     .padding(.horizontal, 9)
-                                    .frame(height: 30)
+                                    .frame(height: 32)
                                     .background(Color.white, in: RoundedRectangle(cornerRadius: 8))
 
-                                Spacer(minLength: 2)
+                                Button {
+                                    performFlightLookup(isArrival: false)
+                                } label: {
+                                    if isLookingUpDepartureFlight {
+                                        ProgressView().scaleEffect(0.7)
+                                            .frame(width: 48, height: 30)
+                                    } else {
+                                        Text("Lookup")
+                                            .font(.system(size: 11, weight: .bold, design: .rounded))
+                                            .padding(.horizontal, 9)
+                                            .frame(height: 30)
+                                            .background(WCTheme.obsidian, in: Capsule())
+                                            .foregroundStyle(.white)
+                                    }
+                                }
+                                .buttonStyle(.plain)
 
                                 DatePicker("", selection: $departureTimeDate, displayedComponents: .hourAndMinute)
                                     .labelsHidden()
                             }
 
+                            if let info = flightSchedule.departureLookupInfo {
+                                HStack(spacing: 6) {
+                                    Text("🛫 \(info.airlineName) · **\(info.routeBadge)** · Departs **\(info.formattedDeparture)** → Lands \(info.formattedArrival)")
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(WCTheme.obsidian)
+                                    if let term = info.terminalAndGate {
+                                        Text("(\(term))")
+                                            .font(.system(size: 10.5, weight: .semibold))
+                                            .foregroundStyle(WCTheme.secondaryInk)
+                                    }
+                                }
+                                .padding(.leading, 28)
+                            }
+
                             Text("→ 3h airport buffer · Day \(days) wraps up by **\(flightSchedule.formattedLastDayCutoffTime)**")
                                 .font(.system(size: 11))
                                 .foregroundStyle(WCTheme.secondaryInk)
-                                .padding(.leading, 32)
+                                .padding(.leading, 28)
                         }
                         .padding(11)
                         .background(WCTheme.subtlePill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -1029,6 +1110,56 @@ struct AIPlannerHomeView: View {
             }
             .buttonStyle(.plain)
             .padding(.top, 4)
+        }
+    }
+
+    private func performFlightLookup(isArrival: Bool) {
+        let code = isArrival ? flightSchedule.arrivalFlightNumber : flightSchedule.departureFlightNumber
+        Task {
+            if isArrival {
+                isLookingUpArrivalFlight = true
+            } else {
+                isLookingUpDepartureFlight = true
+            }
+            defer {
+                if isArrival {
+                    isLookingUpArrivalFlight = false
+                } else {
+                    isLookingUpDepartureFlight = false
+                }
+            }
+
+            do {
+                let info = try await store.lookupFlightSchedule(code: code)
+                withAnimation(.snappy) {
+                    if isArrival {
+                        flightSchedule.arrivalFlightNumber = info.flightIATA
+                        flightSchedule.arrivalLookupInfo = info
+                        flightSchedule.arrivalTimeMinutesFromMidnight = info.arrivalMinutes
+                        arrivalTimeDate = Self.dateFromMinutes(info.arrivalMinutes)
+
+                        // Auto-sync destination city if outbound flight lands in a travel city!
+                        if !info.destinationCity.isEmpty && info.destinationIATA != "HKG" {
+                            destination = info.destinationCity
+                        }
+
+                        // If outbound flight has a natural return pair (e.g. CX504 -> CX505), auto-fill return too!
+                        if let pair = info.suggestedPairFlight, pair != flightSchedule.departureFlightNumber {
+                            flightSchedule.departureFlightNumber = pair
+                            Task { performFlightLookup(isArrival: false) }
+                        }
+                        store.showToast("✈️ \(info.flightIATA): Lands \(info.formattedArrival) in \(info.destinationCity)")
+                    } else {
+                        flightSchedule.departureFlightNumber = info.flightIATA
+                        flightSchedule.departureLookupInfo = info
+                        flightSchedule.departureTimeMinutesFromMidnight = info.departureMinutes
+                        departureTimeDate = Self.dateFromMinutes(info.departureMinutes)
+                        store.showToast("🛫 \(info.flightIATA): Departs \(info.formattedDeparture) (\(info.routeBadge))")
+                    }
+                }
+            } catch {
+                errorMessage = error.localizedDescription
+            }
         }
     }
 

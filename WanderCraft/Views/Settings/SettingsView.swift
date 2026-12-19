@@ -4,10 +4,12 @@ struct SettingsView: View {
     @Environment(TravelStore.self) private var store
 
     @State private var showAPIKey: Bool = false
+    @State private var showFlightKey: Bool = false
     @State private var isTestingKey: Bool = false
     @State private var testStatusMessage: String? = nil
     @State private var testSucceeded: Bool = false
     @State private var showInAppAIStudio: Bool = false
+    @State private var showInAppAirLabs: Bool = false
 
     var body: some View {
         @Bindable var bindableStore = store
@@ -215,6 +217,53 @@ struct SettingsView: View {
                     Text("Supports Google Gemini API keys (e.g. gemini-2.5-flash) or OpenAI-compatible keys. Stored locally on your device.")
                 }
 
+                // Live Flight Schedule API Key (Optional)
+                Section {
+                    HStack {
+                        if showFlightKey {
+                            TextField("Optional AirLabs Flight API Key...", text: $bindableStore.flightAPIKey)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                        } else {
+                            SecureField("Optional AirLabs Flight API Key...", text: $bindableStore.flightAPIKey)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                        }
+
+                        Button {
+                            showFlightKey.toggle()
+                        } label: {
+                            Image(systemName: showFlightKey ? "eye.slash.fill" : "eye.fill")
+                                .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .onChange(of: store.flightAPIKey) { _, _ in
+                        store.savePreferencesAndKey()
+                    }
+
+                    if !store.hasFlightAPIKey {
+                        Button {
+                            showInAppAirLabs = true
+                        } label: {
+                            Label("Get Optional Free AirLabs Flight Key (In-App)", systemImage: "airplane.circle")
+                                .font(.subheadline.weight(.semibold))
+                        }
+                    } else {
+                        Button(role: .destructive) {
+                            store.flightAPIKey = ""
+                            store.savePreferencesAndKey()
+                            store.showToast("Flight API Key Cleared")
+                        } label: {
+                            Text("Clear Flight API Key")
+                        }
+                    }
+                } header: {
+                    Text("Flight Lookup Engine (4-Tier Automatic)")
+                } footer: {
+                    Text("Works automatically without keys via Built-in Airline Timetables + ADSBdb Open Aviation + Gemini Web Search. Add an AirLabs key only if you also want live daily Terminal/Gate telemetry.")
+                }
+
                 // App Version & Build Info
                 Section("About & Version") {
                     LabeledContent(
@@ -238,6 +287,12 @@ struct SettingsView: View {
             .navigationTitle("AI Engine & DNA")
             .sheet(isPresented: $showInAppAIStudio) {
                 if let url = URL(string: "https://aistudio.google.com/apikey") {
+                    InAppWebReaderSheet(url: url)
+                        .ignoresSafeArea()
+                }
+            }
+            .sheet(isPresented: $showInAppAirLabs) {
+                if let url = URL(string: "https://airlabs.co") {
                     InAppWebReaderSheet(url: url)
                         .ignoresSafeArea()
                 }

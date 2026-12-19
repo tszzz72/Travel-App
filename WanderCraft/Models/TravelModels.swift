@@ -105,12 +105,41 @@ enum PlaceSource: String, Codable {
     case custom = "Custom"
 }
 
+struct FlightLookupInfo: Codable, Hashable {
+    var flightIATA: String
+    var airlineName: String
+    var originIATA: String
+    var originCity: String
+    var destinationIATA: String
+    var destinationCity: String
+    var departureMinutes: Int
+    var arrivalMinutes: Int
+    var terminalAndGate: String?
+    var statusLabel: String
+    var lookupSource: String
+    var suggestedPairFlight: String? = nil
+
+    var formattedDeparture: String {
+        FlightScheduleInput.formatMinutes(departureMinutes)
+    }
+
+    var formattedArrival: String {
+        FlightScheduleInput.formatMinutes(arrivalMinutes)
+    }
+
+    var routeBadge: String {
+        "\(originIATA) → \(destinationIATA)"
+    }
+}
+
 struct FlightScheduleInput: Codable, Hashable {
     var includeFlights: Bool = true
-    var arrivalFlightNumber: String = "UO 552"
-    var arrivalTimeMinutesFromMidnight: Int = 13 * 60 + 30   // 1:30 PM landing
-    var departureFlightNumber: String = "UO 553"
-    var departureTimeMinutesFromMidnight: Int = 17 * 60 + 30 // 5:30 PM takeoff
+    var arrivalFlightNumber: String = "UO550"
+    var arrivalTimeMinutesFromMidnight: Int = 9 * 60 + 30    // 09:30 AM landing
+    var arrivalLookupInfo: FlightLookupInfo? = nil
+    var departureFlightNumber: String = "UO553"
+    var departureTimeMinutesFromMidnight: Int = 18 * 60 + 5  // 06:05 PM takeoff
+    var departureLookupInfo: FlightLookupInfo? = nil
 
     /// Buffer ~90 mins after landing for immigration, luggage & hotel bag drop
     var day1ReadyMinutes: Int {

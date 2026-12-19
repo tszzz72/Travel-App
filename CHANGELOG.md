@@ -2,6 +2,9 @@
 
 All notable changes to **WanderCraft** are recorded in this file and tracked via Git commits.
 
+## [0.6.0] - 2026-12-19
+- Add 4-tier automatic Flight Number Lookup (Airline Timetables + Gemini Web Search + ADSBdb Open Aviation + optional AirLabs Live Terminal/Gate API) with auto-time & destination sync
+
 ## [0.5.1] - 2026-12-19
 - Add Semantic Versioning automation, Xcode build sync, and in-app version display in Settings
 

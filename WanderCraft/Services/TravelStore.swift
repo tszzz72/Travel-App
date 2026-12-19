@@ -11,6 +11,7 @@ final class TravelStore {
     var trips: [Trip] = []
     var preferences: UserPreferences = UserPreferences()
     var apiKey: String = ""
+    var flightAPIKey: String = ""
 
     // UI navigation & toast feedback
     var selectedTab: Int = 0
@@ -26,6 +27,7 @@ final class TravelStore {
     private let savedIDsKey = "wandercraft.savedPlaceIDs"
     private let prefsKey = "wandercraft.preferences"
     private let apiKeyStorageKey = "wandercraft.ai.apiKey"
+    private let flightAPIKeyStorageKey = "wandercraft.flight.apiKey"
 
     init() {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
@@ -36,6 +38,19 @@ final class TravelStore {
 
     var hasAPIKey: Bool {
         !apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    var hasFlightAPIKey: Bool {
+        !flightAPIKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    func lookupFlightSchedule(code: String) async throws -> FlightLookupInfo {
+        try await FlightLookupService.shared.lookupFlight(
+            rawCode: code,
+            flightAPIKey: flightAPIKey,
+            geminiAPIKey: apiKey,
+            preferences: preferences
+        )
     }
 
     var allKnownCities: [String] {
@@ -573,6 +588,7 @@ final class TravelStore {
             UserDefaults.standard.set(data, forKey: prefsKey)
         }
         UserDefaults.standard.set(apiKey, forKey: apiKeyStorageKey)
+        UserDefaults.standard.set(flightAPIKey, forKey: flightAPIKeyStorageKey)
     }
 
     func showToast(_ message: String) {
@@ -617,6 +633,7 @@ final class TravelStore {
         }
 
         self.apiKey = UserDefaults.standard.string(forKey: apiKeyStorageKey) ?? ""
+        self.flightAPIKey = UserDefaults.standard.string(forKey: flightAPIKeyStorageKey) ?? ""
     }
 
     private func savePlaces() {
