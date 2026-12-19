@@ -44,13 +44,13 @@ struct ContentView: View {
     }
 
     private var floatingBottomDock: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 6) {
             dockButton(tab: 0, icon: "sparkles", label: "AI Research")
             dockButton(tab: 1, icon: "map.fill", label: "My Trips")
             dockButton(tab: 2, icon: "slider.horizontal.3", label: "AI Engine")
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 9)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
         .background(
             Capsule()
                 .fill(.ultraThinMaterial)
@@ -64,7 +64,7 @@ struct ContentView: View {
             Capsule()
                 .strokeBorder(Color.black.opacity(0.06), lineWidth: 1)
         )
-        .padding(.horizontal, 28)
+        .padding(.horizontal, 14)
     }
 
     private func dockButton(tab: Int, icon: String, label: String) -> some View {
@@ -74,14 +74,15 @@ struct ContentView: View {
                 store.selectedTab = tab
             }
         } label: {
-            HStack(spacing: 7) {
+            HStack(spacing: 5) {
                 Image(systemName: icon)
-                    .font(.system(size: 14.5, weight: .bold))
+                    .font(.system(size: 13.5, weight: .bold))
                 Text(label)
-                    .font(.system(size: 13, weight: .bold, design: .rounded))
+                    .font(.system(size: 12.5, weight: .bold, design: .rounded))
                     .lineLimit(1)
+                    .minimumScaleFactor(0.78)
             }
-            .padding(.horizontal, 15)
+            .padding(.horizontal, 11)
             .frame(height: 40)
             .background(
                 Capsule()

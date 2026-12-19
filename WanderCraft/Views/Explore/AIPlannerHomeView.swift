@@ -383,6 +383,8 @@ struct AIPlannerHomeView: View {
                                 Text("Outbound")
                                     .font(.system(size: 12, weight: .bold, design: .rounded))
                                     .foregroundStyle(WCTheme.obsidian)
+                                    .lineLimit(1)
+                                    .fixedSize(horizontal: true, vertical: false)
 
                                 TextField("e.g. UO550, CX504", text: $flightSchedule.arrivalFlightNumber)
                                     .font(.system(size: 12.5, weight: .bold, design: .monospaced))
@@ -403,6 +405,8 @@ struct AIPlannerHomeView: View {
                                     } else {
                                         Text("Lookup")
                                             .font(.system(size: 11, weight: .bold, design: .rounded))
+                                            .lineLimit(1)
+                                            .fixedSize(horizontal: true, vertical: false)
                                             .padding(.horizontal, 9)
                                             .frame(height: 30)
                                             .background(WCTheme.obsidian, in: Capsule())
@@ -448,6 +452,8 @@ struct AIPlannerHomeView: View {
                                 Text("Return")
                                     .font(.system(size: 12, weight: .bold, design: .rounded))
                                     .foregroundStyle(WCTheme.obsidian)
+                                    .lineLimit(1)
+                                    .fixedSize(horizontal: true, vertical: false)
 
                                 TextField("e.g. UO553, CX505", text: $flightSchedule.departureFlightNumber)
                                     .font(.system(size: 12.5, weight: .bold, design: .monospaced))
@@ -468,6 +474,8 @@ struct AIPlannerHomeView: View {
                                     } else {
                                         Text("Lookup")
                                             .font(.system(size: 11, weight: .bold, design: .rounded))
+                                            .lineLimit(1)
+                                            .fixedSize(horizontal: true, vertical: false)
                                             .padding(.horizontal, 9)
                                             .frame(height: 30)
                                             .background(WCTheme.obsidian, in: Capsule())

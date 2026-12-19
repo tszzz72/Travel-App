@@ -168,11 +168,30 @@ final class TripCloudSyncService: @unchecked Sendable {
     }
 
     func makeCompactQRJoinString(for trip: Trip) -> String {
-        // QR codes stay ultra-scannable when compact; embed full compressed package if <= 1,800 chars, else code link
+        // 1. If full compressed trip fits comfortably in a QR code, use it directly
         if let fullURL = makePortableInviteURL(for: trip),
-           fullURL.absoluteString.count <= 1850 {
+           fullURL.absoluteString.count <= 1750 {
             return fullURL.absoluteString
         }
+
+        // 2. Otherwise strip verbose descriptions/tips/URLs into a slim trip clone so QR still embeds 100% of stops, buddies & expenses!
+        var slimTrip = trip
+        slimTrip.notes = String(trip.notes.prefix(80))
+        slimTrip.stops = trip.stops.map { stop in
+            var s = stop
+            s.customNotes = ""
+            s.place.summary = ""
+            s.place.insiderTip = ""
+            s.place.imageURL = nil
+            s.place.tags = []
+            return s
+        }
+        if let slimURL = makePortableInviteURL(for: slimTrip),
+           slimURL.absoluteString.count <= 1950 {
+            return slimURL.absoluteString
+        }
+
+        // 3. Ultra-large trips fall back to live Hong Kong Cloud Firestore code
         let code = displayInviteCode(from: trip.inviteCode ?? "")
         return "wandercraft://join?code=\(code)"
     }

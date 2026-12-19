@@ -1036,6 +1036,16 @@ final class TravelStore {
 
         self.apiKey = UserDefaults.standard.string(forKey: apiKeyStorageKey) ?? ""
         self.flightAPIKey = UserDefaults.standard.string(forKey: flightAPIKeyStorageKey) ?? ""
+
+        // Automatically sync any cloud-shared trips on launch so pre-existing codes (e.g. WC-NGAVBS) publish to live cloud
+        let sharedIDs = self.trips.filter(\.isCloudShared).map(\.id)
+        if !sharedIDs.isEmpty {
+            Task {
+                for tid in sharedIDs {
+                    await self.syncSharedTripNow(tid, silent: true)
+                }
+            }
+        }
     }
 
     private func savePlaces() {
