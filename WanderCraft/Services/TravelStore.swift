@@ -1,0 +1,638 @@
+import Foundation
+import Observation
+import SwiftUI
+
+@MainActor
+@Observable
+final class TravelStore {
+    var curatedAndDiscoveredPlaces: [RecommendedPlace] = []
+    var liveMapResults: [RecommendedPlace] = []
+    var savedPlaceIDs: Set<UUID> = []
+    var trips: [Trip] = []
+    var preferences: UserPreferences = UserPreferences()
+    var apiKey: String = ""
+
+    // UI navigation & toast feedback
+    var selectedTab: Int = 0
+    var activeToast: String? = nil
+    var isSearchingMap: Bool = false
+    var isGeneratingAI: Bool = false
+    var isOptimizingRoute: Bool = false
+    var researchStageMessage: String = "Searching online guides..."
+    var activeResearchResult: AIResearchPlanResult? = nil
+
+    private let placesFileURL: URL
+    private let tripsFileURL: URL
+    private let savedIDsKey = "wandercraft.savedPlaceIDs"
+    private let prefsKey = "wandercraft.preferences"
+    private let apiKeyStorageKey = "wandercraft.ai.apiKey"
+
+    init() {
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
+        self.placesFileURL = docs.appendingPathComponent("wandercraft_places_v3.json")
+        self.tripsFileURL = docs.appendingPathComponent("wandercraft_trips_v3.json")
+        loadAll()
+    }
+
+    var hasAPIKey: Bool {
+        !apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    var allKnownCities: [String] {
+        var ordered = CuratedPlacesData.featuredCities
+        for place in curatedAndDiscoveredPlaces {
+            if !ordered.contains(where: { $0.caseInsensitiveCompare(place.city) == .orderedSame }) {
+                ordered.append(place.city)
+            }
+        }
+        return ordered
+    }
+
+    var savedPlaces: [RecommendedPlace] {
+        let combined = curatedAndDiscoveredPlaces + liveMapResults
+        var seen = Set<UUID>()
+        return combined.filter { place in
+            guard savedPlaceIDs.contains(place.id), !seen.contains(place.id) else { return false }
+            seen.insert(place.id)
+            return true
+        }
+    }
+
+    // MARK: - Personalized Recommendation Match %
+
+    func personalizedScore(for place: RecommendedPlace) -> Int {
+        var score = place.baseMatchScore
+        if preferences.favoriteCategories.contains(place.category) {
+            score += 3
+        } else {
+            score -= 2
+        }
+        if place.priceLevel == preferences.preferredBudget {
+            score += 1
+        }
+        return min(99, max(78, score))
+    }
+
+    // MARK: - Bookmarks
+
+    func isSaved(_ place: RecommendedPlace) -> Bool {
+        savedPlaceIDs.contains(place.id)
+    }
+
+    func toggleSaved(_ place: RecommendedPlace) {
+        if savedPlaceIDs.contains(place.id) {
+            savedPlaceIDs.remove(place.id)
+            showToast("Removed from Saved")
+        } else {
+            if !curatedAndDiscoveredPlaces.contains(where: { $0.id == place.id }) {
+                curatedAndDiscoveredPlaces.insert(place, at: 0)
+                savePlaces()
+            }
+            savedPlaceIDs.insert(place.id)
+            showToast("Saved \(place.name)")
+        }
+        saveSavedIDs()
+    }
+
+    // MARK: - Trip & Itinerary Customization
+
+    @discardableResult
+    func createTrip(
+        title: String,
+        destinationCity: String,
+        startDate: Date,
+        totalDays: Int,
+        notes: String,
+        autoPopulateCurated: Bool
+    ) -> Trip {
+        var initialStops: [ItineraryStop] = []
+        if autoPopulateCurated {
+            let matching = curatedAndDiscoveredPlaces
+                .filter { $0.city.caseInsensitiveCompare(destinationCity) == .orderedSame }
+                .sorted { personalizedScore(for: $0) > personalizedScore(for: $1) }
+
+            let perDay = preferences.pace == .relaxed ? 2 : (preferences.pace == .balanced ? 3 : 4)
+            let defaultTimes = ["10:00 AM", "01:00 PM", "04:30 PM", "07:30 PM"]
+
+            for (idx, place) in matching.prefix(totalDays * perDay).enumerated() {
+                let day = (idx / perDay) + 1
+                let slot = defaultTimes[idx % defaultTimes.count]
+                initialStops.append(
+                    ItineraryStop(
+                        place: place,
+                        dayNumber: day,
+                        startTime: slot,
+                        customNotes: place.insiderTip,
+                        estimatedCost: estimatedCost(for: place.priceLevel),
+                        isMustVisit: personalizedScore(for: place) >= 96
+                    )
+                )
+            }
+        }
+
+        let newTrip = Trip(
+            title: title.isEmpty ? "\(destinationCity) Adventure" : title,
+            destinationCity: destinationCity,
+            startDate: startDate,
+            totalDays: max(1, totalDays),
+            coverSymbol: "airplane.departure",
+            coverThemeHex: "teal",
+            notes: notes,
+            stops: initialStops
+        )
+        trips.insert(newTrip, at: 0)
+        saveTrips()
+        showToast("Created \"\(newTrip.title)\"")
+        return newTrip
+    }
+
+    func deleteTrip(_ trip: Trip) {
+        trips.removeAll { $0.id == trip.id }
+        saveTrips()
+    }
+
+    func addDay(to tripID: UUID) {
+        guard let idx = trips.firstIndex(where: { $0.id == tripID }) else { return }
+        trips[idx].totalDays += 1
+        saveTrips()
+        showToast("Added Day \(trips[idx].totalDays)")
+    }
+
+    func addPlaceToTrip(
+        place: RecommendedPlace,
+        tripID: UUID,
+        dayNumber: Int,
+        startTime: String,
+        notes: String,
+        estimatedCost: Double,
+        isMustVisit: Bool
+    ) {
+        guard let idx = trips.firstIndex(where: { $0.id == tripID }) else { return }
+        if !curatedAndDiscoveredPlaces.contains(where: { $0.id == place.id }) {
+            curatedAndDiscoveredPlaces.insert(place, at: 0)
+            savePlaces()
+        }
+        let stop = ItineraryStop(
+            place: place,
+            dayNumber: dayNumber,
+            startTime: startTime,
+            stayDurationMinutes: place.suggestedDurationMinutes,
+            customNotes: notes.isEmpty ? place.insiderTip : notes,
+            estimatedCost: estimatedCost,
+            isMustVisit: isMustVisit
+        )
+        trips[idx].stops.append(stop)
+        saveTrips()
+        showToast("Added to \(trips[idx].title) · Day \(dayNumber)")
+        Task {
+            await refreshDayTimings(in: tripID, day: dayNumber)
+        }
+    }
+
+    func isPlaceInAnyTrip(_ place: RecommendedPlace) -> Bool {
+        trips.contains { trip in
+            trip.stops.contains { $0.place.name == place.name && $0.place.city == place.city }
+        }
+    }
+
+    func updateStop(in tripID: UUID, updatedStop: ItineraryStop) {
+        guard let tIdx = trips.firstIndex(where: { $0.id == tripID }),
+              let sIdx = trips[tIdx].stops.firstIndex(where: { $0.id == updatedStop.id }) else { return }
+        let oldDay = trips[tIdx].stops[sIdx].dayNumber
+        trips[tIdx].stops[sIdx] = updatedStop
+        saveTrips()
+        Task {
+            await refreshDayTimings(in: tripID, day: updatedStop.dayNumber)
+            if oldDay != updatedStop.dayNumber {
+                await refreshDayTimings(in: tripID, day: oldDay)
+            }
+        }
+    }
+
+    func toggleStopCompleted(in tripID: UUID, stopID: UUID) {
+        guard let tIdx = trips.firstIndex(where: { $0.id == tripID }),
+              let sIdx = trips[tIdx].stops.firstIndex(where: { $0.id == stopID }) else { return }
+        trips[tIdx].stops[sIdx].isCompleted.toggle()
+        saveTrips()
+    }
+
+    func deleteStop(in tripID: UUID, stopID: UUID) {
+        guard let tIdx = trips.firstIndex(where: { $0.id == tripID }) else { return }
+        trips[tIdx].stops.removeAll { $0.id == stopID }
+        saveTrips()
+    }
+
+    func moveStops(in tripID: UUID, day: Int, from source: IndexSet, to destination: Int) {
+        guard let tIdx = trips.firstIndex(where: { $0.id == tripID }) else { return }
+        var dayStops = trips[tIdx].stops.filter { $0.dayNumber == day }
+        let otherStops = trips[tIdx].stops.filter { $0.dayNumber != day }
+        dayStops.move(fromOffsets: source, toOffset: destination)
+        trips[tIdx].stops = otherStops + dayStops
+        saveTrips()
+        Task {
+            await refreshDayTimings(in: tripID, day: day)
+        }
+    }
+
+    /// Funliday-style Stay Duration (`逗留時間`) adjustment that ripples downstream arrival/departure times!
+    func adjustStopStayDuration(in tripID: UUID, stopID: UUID, deltaMinutes: Int) {
+        guard let tIdx = trips.firstIndex(where: { $0.id == tripID }),
+              let sIdx = trips[tIdx].stops.firstIndex(where: { $0.id == stopID }) else { return }
+        let current = trips[tIdx].stops[sIdx].effectiveStayMinutes
+        let updatedStay = max(15, min(360, current + deltaMinutes))
+        trips[tIdx].stops[sIdx].stayDurationMinutes = updatedStay
+        let day = trips[tIdx].stops[sIdx].dayNumber
+        saveTrips()
+        Task {
+            await refreshDayTimings(in: tripID, day: day)
+        }
+    }
+
+    func refreshDayTimings(in tripID: UUID, day: Int) async {
+        guard let tIdx = trips.firstIndex(where: { $0.id == tripID }) else { return }
+        let trip = trips[tIdx]
+        let dayStops = trip.stops.filter { $0.dayNumber == day }
+        guard !dayStops.isEmpty else { return }
+
+        let startMin = RouteOptimizerService.shared.dayStartMinutes(
+            day: day,
+            totalDays: trip.totalDays,
+            flight: trip.flightSchedule
+        )
+        let timed = await RouteOptimizerService.shared.recalculateDayTimings(
+            stops: dayStops,
+            dayStartMinutes: startMin
+        )
+        guard let latestIdx = trips.firstIndex(where: { $0.id == tripID }) else { return }
+        let otherStops = trips[latestIdx].stops.filter { $0.dayNumber != day }
+        trips[latestIdx].stops = otherStops + timed.stops
+        saveTrips()
+    }
+
+    /// 1-Tap Optimize Single Day Route (2-Opt Shortest Smooth Path + MKDirections + Stay Durations)
+    func smartOptimizeDayRoute(in tripID: UUID, day: Int) {
+        Task {
+            await optimizeDayRouteAsync(in: tripID, day: day)
+        }
+    }
+
+    func optimizeDayRouteAsync(in tripID: UUID, day: Int) async {
+        guard let tIdx = trips.firstIndex(where: { $0.id == tripID }) else { return }
+        let trip = trips[tIdx]
+        let dayStops = trip.stops.filter { $0.dayNumber == day }
+        guard !dayStops.isEmpty else { return }
+
+        isOptimizingRoute = true
+        defer { isOptimizingRoute = false }
+
+        let startMin = RouteOptimizerService.shared.dayStartMinutes(
+            day: day,
+            totalDays: trip.totalDays,
+            flight: trip.flightSchedule
+        )
+        let outcome = await RouteOptimizerService.shared.optimizeSingleDay(
+            stops: dayStops,
+            dayNumber: day,
+            dayStartMinutes: startMin
+        )
+
+        guard let latestIdx = trips.firstIndex(where: { $0.id == tripID }) else { return }
+        let otherStops = trips[latestIdx].stops.filter { $0.dayNumber != day }
+        trips[latestIdx].stops = otherStops + outcome.optimizedStops
+        saveTrips()
+
+        if outcome.distanceSavedKm >= 0.4 {
+            showToast(String(format: "✨ Day %d optimized! Saved %.1f km detour", day, outcome.distanceSavedKm))
+        } else {
+            showToast("✨ Day \(day) route & stay times optimized!")
+        }
+    }
+
+    /// 1-Tap Multi-Day Spatial Clustering + Route & Stay-Time Optimization across the ENTIRE trip!
+    func optimizeWholeTripAsync(in tripID: UUID) async {
+        guard let tIdx = trips.firstIndex(where: { $0.id == tripID }) else { return }
+        let trip = trips[tIdx]
+        guard !trip.stops.isEmpty else { return }
+
+        isOptimizingRoute = true
+        defer { isOptimizingRoute = false }
+
+        let result = await RouteOptimizerService.shared.clusterAndOptimizeWholeTrip(
+            allStops: trip.stops,
+            destination: trip.destinationCity,
+            totalDays: trip.totalDays,
+            flightSchedule: trip.flightSchedule
+        )
+
+        guard let latestIdx = trips.firstIndex(where: { $0.id == tripID }) else { return }
+        trips[latestIdx].stops = result.stops
+        saveTrips()
+
+        if result.savedKm >= 0.5 {
+            showToast(String(format: "✨ Whole trip optimized! Saved %.1f km", result.savedKm))
+        } else {
+            showToast("✨ All \(trip.totalDays) days clustered & route-optimized!")
+        }
+    }
+
+    /// Dump All Places -> Create & Auto-Optimize Multi-Day Trip in One Shot!
+    func createAndOptimizeDumpedPlacesTrip(
+        destination: String,
+        days: Int,
+        flightSchedule: FlightScheduleInput,
+        places: [RecommendedPlace]
+    ) async -> Trip {
+        isOptimizingRoute = true
+        defer { isOptimizingRoute = false }
+
+        for place in places where place.source != .flight {
+            if !curatedAndDiscoveredPlaces.contains(where: {
+                $0.name.caseInsensitiveCompare(place.name) == .orderedSame &&
+                $0.city.caseInsensitiveCompare(place.city) == .orderedSame
+            }) {
+                curatedAndDiscoveredPlaces.insert(place, at: 0)
+            }
+        }
+        savePlaces()
+
+        let rawStops: [ItineraryStop] = places.map { place in
+            ItineraryStop(
+                place: place,
+                dayNumber: 1,
+                startTime: "09:00 AM",
+                stayDurationMinutes: place.suggestedDurationMinutes,
+                customNotes: place.insiderTip,
+                estimatedCost: estimatedCost(for: place.priceLevel),
+                isMustVisit: true
+            )
+        }
+
+        let optimized = await RouteOptimizerService.shared.clusterAndOptimizeWholeTrip(
+            allStops: rawStops,
+            destination: destination,
+            totalDays: max(1, days),
+            flightSchedule: flightSchedule.includeFlights ? flightSchedule : nil
+        )
+
+        let newTrip = Trip(
+            title: "\(destination) \(days)-Day Optimized Route",
+            destinationCity: destination,
+            startDate: Calendar.current.date(byAdding: .day, value: 7, to: Date()) ?? Date(),
+            totalDays: max(1, days),
+            coverSymbol: "point.topleft.down.to.point.bottomright.curvepath.fill",
+            coverThemeHex: "obsidian",
+            notes: "Auto-clustered & route-optimized across \(places.count) handpicked spots.",
+            flightSchedule: flightSchedule.includeFlights ? flightSchedule : nil,
+            stops: optimized.stops
+        )
+        trips.insert(newTrip, at: 0)
+        saveTrips()
+        showToast("✨ Organized \(places.count) places into smoothest \(days)-day route!")
+        return newTrip
+    }
+
+    // MARK: - Signature Feature: Destination + Days -> Live AI Web Research
+
+    func runAITripResearch(
+        destination: String,
+        days: Int,
+        flightSchedule: FlightScheduleInput,
+        selectedVibes: [String],
+        extraPrompt: String
+    ) async throws {
+        isGeneratingAI = true
+        researchStageMessage = "Researching \(destination) eats & activities online..."
+        defer { isGeneratingAI = false }
+
+        let result = try await AITravelService.shared.researchTripOnline(
+            destination: destination,
+            days: days,
+            flightSchedule: flightSchedule,
+            selectedVibes: selectedVibes,
+            extraPrompt: extraPrompt,
+            preferences: preferences,
+            apiKey: apiKey,
+            curatedPool: curatedAndDiscoveredPlaces,
+            onStageUpdate: { [weak self] msg in
+                self?.researchStageMessage = msg
+            }
+        )
+
+        // Cache newly discovered spots locally (skip flight milestone cards)
+        for stop in result.stops where stop.place.source != .flight {
+            if !curatedAndDiscoveredPlaces.contains(where: {
+                $0.name.caseInsensitiveCompare(stop.place.name) == .orderedSame &&
+                $0.city.caseInsensitiveCompare(stop.place.city) == .orderedSame
+            }) {
+                curatedAndDiscoveredPlaces.insert(stop.place, at: 0)
+            }
+        }
+        savePlaces()
+        activeResearchResult = result
+        let placeCount = result.stops.filter { $0.place.source != .flight }.count
+        showToast("Planned \(placeCount) local spots in \(destination)!")
+    }
+
+    func swapStopInResearchResult(stopID: UUID) {
+        guard var current = activeResearchResult,
+              let sIdx = current.stops.firstIndex(where: { $0.id == stopID }),
+              !current.backupSuggestions.isEmpty else {
+            showToast("No extra backup spots left to swap")
+            return
+        }
+
+        let oldPlace = current.stops[sIdx].place
+        let replacement = current.backupSuggestions.removeFirst()
+        current.backupSuggestions.append(oldPlace)
+
+        current.stops[sIdx].place = replacement
+        current.stops[sIdx].customNotes = replacement.insiderTip
+        current.stops[sIdx].estimatedCost = estimatedCost(for: replacement.priceLevel)
+        activeResearchResult = current
+        showToast("Swapped in \(replacement.name)")
+    }
+
+    func removeStopInResearchResult(stopID: UUID) {
+        guard var current = activeResearchResult else { return }
+        current.stops.removeAll { $0.id == stopID }
+        activeResearchResult = current
+    }
+
+    @discardableResult
+    func saveResearchResultAsTrip(_ result: AIResearchPlanResult) -> Trip {
+        let stopsWithStay = result.stops.map { s -> ItineraryStop in
+            var copy = s
+            if copy.stayDurationMinutes == nil {
+                copy.stayDurationMinutes = copy.place.suggestedDurationMinutes
+            }
+            return copy
+        }
+        let newTrip = Trip(
+            title: "\(result.destination) \(result.days)-Day Eat & Play",
+            destinationCity: result.destination,
+            startDate: Calendar.current.date(byAdding: .day, value: 7, to: Date()) ?? Date(),
+            totalDays: result.days,
+            coverSymbol: "sparkles",
+            coverThemeHex: "obsidian",
+            notes: result.researchTakeaway,
+            flightSchedule: result.flightInfo,
+            stops: stopsWithStay
+        )
+        trips.insert(newTrip, at: 0)
+        saveTrips()
+        showToast("Saved to My Trips!")
+        Task {
+            for d in 1...newTrip.totalDays {
+                await refreshDayTimings(in: newTrip.id, day: d)
+            }
+        }
+        return newTrip
+    }
+
+    // MARK: - Live Apple MapKit Search & AI Generation
+
+    func performMapKitSearch(query: String, cityHint: String?) async {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            liveMapResults = []
+            return
+        }
+        isSearchingMap = true
+        defer { isSearchingMap = false }
+        do {
+            liveMapResults = try await MapSearchService.shared.searchPlaces(query: trimmed, cityHint: cityHint)
+        } catch {
+            liveMapResults = []
+        }
+    }
+
+    func generateAIPlaces(city: String, customFocus: String) async throws {
+        isGeneratingAI = true
+        defer { isGeneratingAI = false }
+        let newPlaces = try await AITravelService.shared.generateRecommendations(
+            city: city,
+            customFocus: customFocus,
+            preferences: preferences,
+            apiKey: apiKey
+        )
+        for place in newPlaces.reversed() {
+            if !curatedAndDiscoveredPlaces.contains(where: {
+                $0.name.caseInsensitiveCompare(place.name) == .orderedSame &&
+                $0.city.caseInsensitiveCompare(place.city) == .orderedSame
+            }) {
+                curatedAndDiscoveredPlaces.insert(place, at: 0)
+            }
+        }
+        savePlaces()
+        showToast("Generated \(newPlaces.count) AI picks for \(city == "All Cities" ? "Tokyo" : city)")
+    }
+
+    func generateAIItinerary(for tripID: UUID, vibeNotes: String, replaceExisting: Bool) async throws {
+        guard let idx = trips.firstIndex(where: { $0.id == tripID }) else { return }
+        isGeneratingAI = true
+        defer { isGeneratingAI = false }
+
+        let trip = trips[idx]
+        let generatedStops = try await AITravelService.shared.generateCustomItinerary(
+            destination: trip.destinationCity,
+            days: trip.totalDays,
+            vibeNotes: vibeNotes,
+            preferences: preferences,
+            apiKey: apiKey
+        )
+
+        if replaceExisting {
+            trips[idx].stops = generatedStops
+        } else {
+            trips[idx].stops.append(contentsOf: generatedStops)
+        }
+
+        for stop in generatedStops {
+            if !curatedAndDiscoveredPlaces.contains(where: { $0.name == stop.place.name }) {
+                curatedAndDiscoveredPlaces.insert(stop.place, at: 0)
+            }
+        }
+        savePlaces()
+        saveTrips()
+        showToast("AI customized \(trip.title)!")
+    }
+
+    func estimatedCost(for level: BudgetLevel) -> Double {
+        switch level {
+        case .budget: return 12
+        case .moderate: return 28
+        case .upscale: return 65
+        case .luxury: return 140
+        }
+    }
+
+    // MARK: - Persistence & Toast
+
+    func savePreferencesAndKey() {
+        if let data = try? JSONEncoder().encode(preferences) {
+            UserDefaults.standard.set(data, forKey: prefsKey)
+        }
+        UserDefaults.standard.set(apiKey, forKey: apiKeyStorageKey)
+    }
+
+    func showToast(_ message: String) {
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+            activeToast = message
+        }
+        Task {
+            try? await Task.sleep(for: .seconds(2.4))
+            if activeToast == message {
+                withAnimation(.easeOut(duration: 0.25)) {
+                    activeToast = nil
+                }
+            }
+        }
+    }
+
+    private func loadAll() {
+        if let data = try? Data(contentsOf: placesFileURL),
+           let decoded = try? JSONDecoder().decode([RecommendedPlace].self, from: data),
+           !decoded.isEmpty {
+            self.curatedAndDiscoveredPlaces = decoded
+        } else {
+            self.curatedAndDiscoveredPlaces = CuratedPlacesData.places
+            savePlaces()
+        }
+
+        if let data = try? Data(contentsOf: tripsFileURL),
+           let decoded = try? JSONDecoder().decode([Trip].self, from: data) {
+            self.trips = decoded
+        } else {
+            self.trips = CuratedPlacesData.starterTrips()
+            saveTrips()
+        }
+
+        if let savedStrings = UserDefaults.standard.stringArray(forKey: savedIDsKey) {
+            self.savedPlaceIDs = Set(savedStrings.compactMap(UUID.init(uuidString:)))
+        }
+
+        if let prefData = UserDefaults.standard.data(forKey: prefsKey),
+           let decodedPref = try? JSONDecoder().decode(UserPreferences.self, from: prefData) {
+            self.preferences = decodedPref
+        }
+
+        self.apiKey = UserDefaults.standard.string(forKey: apiKeyStorageKey) ?? ""
+    }
+
+    private func savePlaces() {
+        if let data = try? JSONEncoder().encode(curatedAndDiscoveredPlaces) {
+            try? data.write(to: placesFileURL, options: .atomic)
+        }
+    }
+
+    private func saveTrips() {
+        if let data = try? JSONEncoder().encode(trips) {
+            try? data.write(to: tripsFileURL, options: .atomic)
+        }
+    }
+
+    private func saveSavedIDs() {
+        let strings = savedPlaceIDs.map(\.uuidString)
+        UserDefaults.standard.set(strings, forKey: savedIDsKey)
+    }
+}

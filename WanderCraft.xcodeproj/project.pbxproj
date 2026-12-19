@@ -1,0 +1,405 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		A10000010000000000000001 /* WanderCraftApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000010000000000000001 /* WanderCraftApp.swift */; };
+		A10000020000000000000002 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000020000000000000002 /* ContentView.swift */; };
+		A10000030000000000000003 /* TravelModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000030000000000000003 /* TravelModels.swift */; };
+		A10000040000000000000004 /* CuratedPlacesData.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000040000000000000004 /* CuratedPlacesData.swift */; };
+		A10000050000000000000005 /* MapSearchService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000050000000000000005 /* MapSearchService.swift */; };
+		A10000060000000000000006 /* AITravelService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000060000000000000006 /* AITravelService.swift */; };
+		A10000070000000000000007 /* TravelStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000070000000000000007 /* TravelStore.swift */; };
+		A10000140000000000000014 /* RouteOptimizerService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000140000000000000014 /* RouteOptimizerService.swift */; };
+		A10000080000000000000008 /* PlaceCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000080000000000000008 /* PlaceCardView.swift */; };
+		A10000090000000000000009 /* ExploreView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000090000000000000009 /* ExploreView.swift */; };
+		A10000130000000000000013 /* AIPlannerHomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000130000000000000013 /* AIPlannerHomeView.swift */; };
+		A100000A000000000000000A /* PlaceDetailSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000A000000000000000A /* PlaceDetailSheet.swift */; };
+		A100000B000000000000000B /* AddToItinerarySheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000B000000000000000B /* AddToItinerarySheet.swift */; };
+		A100000C000000000000000C /* TripsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000C000000000000000C /* TripsView.swift */; };
+		A100000D000000000000000D /* TripDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000D000000000000000D /* TripDetailView.swift */; };
+		A100000E000000000000000E /* SavedPlacesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000E000000000000000E /* SavedPlacesView.swift */; };
+		A100000F000000000000000F /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000F000000000000000F /* SettingsView.swift */; };
+		A10000100000000000000010 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A20000100000000000000010 /* Assets.xcassets */; };
+		A10000110000000000000011 /* WCTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000110000000000000011 /* WCTheme.swift */; };
+		A10000120000000000000012 /* InAppMapNavigatorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000120000000000000012 /* InAppMapNavigatorView.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		A20000000000000000000000 /* WanderCraft.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = WanderCraft.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A20000010000000000000001 /* WanderCraftApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WanderCraftApp.swift; sourceTree = "<group>"; };
+		A20000020000000000000002 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		A20000030000000000000003 /* TravelModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TravelModels.swift; sourceTree = "<group>"; };
+		A20000040000000000000004 /* CuratedPlacesData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CuratedPlacesData.swift; sourceTree = "<group>"; };
+		A20000050000000000000005 /* MapSearchService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapSearchService.swift; sourceTree = "<group>"; };
+		A20000060000000000000006 /* AITravelService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AITravelService.swift; sourceTree = "<group>"; };
+		A20000070000000000000007 /* TravelStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TravelStore.swift; sourceTree = "<group>"; };
+		A20000140000000000000014 /* RouteOptimizerService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RouteOptimizerService.swift; sourceTree = "<group>"; };
+		A20000080000000000000008 /* PlaceCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaceCardView.swift; sourceTree = "<group>"; };
+		A20000090000000000000009 /* ExploreView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExploreView.swift; sourceTree = "<group>"; };
+		A20000130000000000000013 /* AIPlannerHomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIPlannerHomeView.swift; sourceTree = "<group>"; };
+		A200000A000000000000000A /* PlaceDetailSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaceDetailSheet.swift; sourceTree = "<group>"; };
+		A200000B000000000000000B /* AddToItinerarySheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddToItinerarySheet.swift; sourceTree = "<group>"; };
+		A200000C000000000000000C /* TripsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TripsView.swift; sourceTree = "<group>"; };
+		A200000D000000000000000D /* TripDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TripDetailView.swift; sourceTree = "<group>"; };
+		A200000E000000000000000E /* SavedPlacesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedPlacesView.swift; sourceTree = "<group>"; };
+		A200000F000000000000000F /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		A20000100000000000000010 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		A20000110000000000000011 /* WCTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WCTheme.swift; sourceTree = "<group>"; };
+		A20000120000000000000012 /* InAppMapNavigatorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InAppMapNavigatorView.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		A30000010000000000000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		A40000000000000000000000 = {
+			isa = PBXGroup;
+			children = (
+				A40000010000000000000001 /* WanderCraft */,
+				A400000A000000000000000A /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		A40000010000000000000001 /* WanderCraft */ = {
+			isa = PBXGroup;
+			children = (
+				A20000010000000000000001 /* WanderCraftApp.swift */,
+				A20000020000000000000002 /* ContentView.swift */,
+				A40000020000000000000002 /* Models */,
+				A40000030000000000000003 /* Services */,
+				A40000040000000000000004 /* Views */,
+				A20000100000000000000010 /* Assets.xcassets */,
+			);
+			path = WanderCraft;
+			sourceTree = "<group>";
+		};
+		A40000020000000000000002 /* Models */ = {
+			isa = PBXGroup;
+			children = (
+				A20000030000000000000003 /* TravelModels.swift */,
+				A20000040000000000000004 /* CuratedPlacesData.swift */,
+			);
+			path = Models;
+			sourceTree = "<group>";
+		};
+		A40000030000000000000003 /* Services */ = {
+			isa = PBXGroup;
+			children = (
+				A20000070000000000000007 /* TravelStore.swift */,
+				A20000140000000000000014 /* RouteOptimizerService.swift */,
+				A20000050000000000000005 /* MapSearchService.swift */,
+				A20000060000000000000006 /* AITravelService.swift */,
+			);
+			path = Services;
+			sourceTree = "<group>";
+		};
+		A40000040000000000000004 /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				A40000050000000000000005 /* Components */,
+				A40000060000000000000006 /* Explore */,
+				A40000070000000000000007 /* Trips */,
+				A40000080000000000000008 /* Saved */,
+				A40000090000000000000009 /* Settings */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+		A40000050000000000000005 /* Components */ = {
+			isa = PBXGroup;
+			children = (
+				A20000110000000000000011 /* WCTheme.swift */,
+				A20000120000000000000012 /* InAppMapNavigatorView.swift */,
+				A20000080000000000000008 /* PlaceCardView.swift */,
+			);
+			path = Components;
+			sourceTree = "<group>";
+		};
+		A40000060000000000000006 /* Explore */ = {
+			isa = PBXGroup;
+			children = (
+				A20000130000000000000013 /* AIPlannerHomeView.swift */,
+				A20000090000000000000009 /* ExploreView.swift */,
+				A200000A000000000000000A /* PlaceDetailSheet.swift */,
+				A200000B000000000000000B /* AddToItinerarySheet.swift */,
+			);
+			path = Explore;
+			sourceTree = "<group>";
+		};
+		A40000070000000000000007 /* Trips */ = {
+			isa = PBXGroup;
+			children = (
+				A200000C000000000000000C /* TripsView.swift */,
+				A200000D000000000000000D /* TripDetailView.swift */,
+			);
+			path = Trips;
+			sourceTree = "<group>";
+		};
+		A40000080000000000000008 /* Saved */ = {
+			isa = PBXGroup;
+			children = (
+				A200000E000000000000000E /* SavedPlacesView.swift */,
+			);
+			path = Saved;
+			sourceTree = "<group>";
+		};
+		A40000090000000000000009 /* Settings */ = {
+			isa = PBXGroup;
+			children = (
+				A200000F000000000000000F /* SettingsView.swift */,
+			);
+			path = Settings;
+			sourceTree = "<group>";
+		};
+		A400000A000000000000000A /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				A20000000000000000000000 /* WanderCraft.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		A50000010000000000000001 /* WanderCraft */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A80000020000000000000002 /* Build configuration list for PBXNativeTarget "WanderCraft" */;
+			buildPhases = (
+				A60000010000000000000001 /* Sources */,
+				A30000010000000000000001 /* Frameworks */,
+				A60000020000000000000002 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = WanderCraft;
+			productName = WanderCraft;
+			productReference = A20000000000000000000000 /* WanderCraft.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A70000010000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					A50000010000000000000001 = {
+						CreatedOnToolsVersion = 16.0;
+					};
+				};
+			};
+			buildConfigurationList = A80000010000000000000001 /* Build configuration list for PBXProject "WanderCraft" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = A40000000000000000000000;
+			productRefGroup = A400000A000000000000000A /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				A50000010000000000000001 /* WanderCraft */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		A60000020000000000000002 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000100000000000000010 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		A60000010000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000010000000000000001 /* WanderCraftApp.swift in Sources */,
+				A10000020000000000000002 /* ContentView.swift in Sources */,
+				A10000030000000000000003 /* TravelModels.swift in Sources */,
+				A10000040000000000000004 /* CuratedPlacesData.swift in Sources */,
+				A10000050000000000000005 /* MapSearchService.swift in Sources */,
+				A10000060000000000000006 /* AITravelService.swift in Sources */,
+				A10000070000000000000007 /* TravelStore.swift in Sources */,
+				A10000140000000000000014 /* RouteOptimizerService.swift in Sources */,
+				A10000110000000000000011 /* WCTheme.swift in Sources */,
+				A10000120000000000000012 /* InAppMapNavigatorView.swift in Sources */,
+				A10000080000000000000008 /* PlaceCardView.swift in Sources */,
+				A10000130000000000000013 /* AIPlannerHomeView.swift in Sources */,
+				A10000090000000000000009 /* ExploreView.swift in Sources */,
+				A100000A000000000000000A /* PlaceDetailSheet.swift in Sources */,
+				A100000B000000000000000B /* AddToItinerarySheet.swift in Sources */,
+				A100000C000000000000000C /* TripsView.swift in Sources */,
+				A100000D000000000000000D /* TripDetailView.swift in Sources */,
+				A100000E000000000000000E /* SavedPlacesView.swift in Sources */,
+				A100000F000000000000000F /* SettingsView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		A90000010000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		A90000020000000000000002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		A90000030000000000000003 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = GHFPUM54QB;
+				DEVELOPMENT_TEAM = GHFPUM54QB;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = WanderCraft;
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "WanderCraft displays your live position on the in-app map and calculates walking or driving routes directly inside the app.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.tszwaihui.wandercraft.travel;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		A90000040000000000000004 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = GHFPUM54QB;
+				DEVELOPMENT_TEAM = GHFPUM54QB;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = WanderCraft;
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "WanderCraft displays your live position on the in-app map and calculates walking or driving routes directly inside the app.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.tszwaihui.wandercraft.travel;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		A80000010000000000000001 /* Build configuration list for PBXProject "WanderCraft" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A90000010000000000000001 /* Debug */,
+				A90000020000000000000002 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A80000020000000000000002 /* Build configuration list for PBXNativeTarget "WanderCraft" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A90000030000000000000003 /* Debug */,
+				A90000040000000000000004 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = A70000010000000000000001 /* Project object */;
+}

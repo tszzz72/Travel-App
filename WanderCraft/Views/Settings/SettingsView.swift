@@ -1,0 +1,261 @@
+import SwiftUI
+
+struct SettingsView: View {
+    @Environment(TravelStore.self) private var store
+
+    @State private var showAPIKey: Bool = false
+    @State private var isTestingKey: Bool = false
+    @State private var testStatusMessage: String? = nil
+    @State private var testSucceeded: Bool = false
+    @State private var showInAppAIStudio: Bool = false
+
+    var body: some View {
+        @Bindable var bindableStore = store
+
+        NavigationStack {
+            Form {
+                // Status Banner
+                Section {
+                    HStack(spacing: 12) {
+                        Image(systemName: store.hasAPIKey ? "bolt.shield.fill" : "sparkles.rectangle.stack.fill")
+                            .font(.title2)
+                            .foregroundStyle(store.hasAPIKey ? .green : .indigo)
+                            .frame(width: 42, height: 42)
+                            .background(
+                                (store.hasAPIKey ? Color.green : Color.indigo).opacity(0.14),
+                                in: RoundedRectangle(cornerRadius: 12)
+                            )
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(store.hasAPIKey ? "Gemini + Google Search Grounding Active" : "Live Web + Apple Maps Research Active")
+                                .font(.subheadline.weight(.bold))
+                            Text(store.hasAPIKey
+                                 ? "AI researches live Google Search results, food blogs & reviews for every trip."
+                                 : "Works immediately via Wikipedia & Apple Maps. Add a free Gemini key below for deeper Google Search foodie & forum synthesis.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+
+                // Traveler DNA (Boosts Recommendation Match %)
+                Section {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Favorite Travel Vibes")
+                            .font(.subheadline.weight(.semibold))
+
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 8)], spacing: 8) {
+                            ForEach(PlaceCategory.allCases) { cat in
+                                let isSelected = store.preferences.favoriteCategories.contains(cat)
+                                Button {
+                                    toggleCategory(cat)
+                                } label: {
+                                    HStack(spacing: 6) {
+                                        Image(systemName: cat.icon)
+                                            .font(.caption.weight(.bold))
+                                        Text(cat.rawValue)
+                                            .font(.caption.weight(.semibold))
+                                            .lineLimit(1)
+                                    }
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 9)
+                                    .padding(.horizontal, 8)
+                                    .background(
+                                        isSelected ? cat.accentColor.opacity(0.18) : Color.secondary.opacity(0.1),
+                                        in: RoundedRectangle(cornerRadius: 10)
+                                    )
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 10)
+                                            .strokeBorder(isSelected ? cat.accentColor : .clear, lineWidth: 1.5)
+                                    )
+                                    .foregroundStyle(isSelected ? cat.accentColor : .primary)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                    .padding(.vertical, 4)
+
+                    Picker("Itinerary Pace", selection: $bindableStore.preferences.pace) {
+                        ForEach(TravelPace.allCases) { pace in
+                            Text(pace.rawValue).tag(pace)
+                        }
+                    }
+                    .onChange(of: store.preferences.pace) { _, _ in
+                        store.savePreferencesAndKey()
+                    }
+
+                    Picker("Preferred Budget", selection: $bindableStore.preferences.preferredBudget) {
+                        ForEach(BudgetLevel.allCases) { level in
+                            Text(level.label).tag(level)
+                        }
+                    }
+                    .onChange(of: store.preferences.preferredBudget) { _, _ in
+                        store.savePreferencesAndKey()
+                    }
+                } header: {
+                    Text("Traveler DNA (Personalizes Match %)")
+                } footer: {
+                    Text("Your selections immediately recalculate the % Match score on every spot in Explore.")
+                }
+
+                // AI API Key Configuration
+                Section {
+                    Picker("AI Provider", selection: $bindableStore.preferences.aiProvider) {
+                        ForEach(AIProvider.allCases) { provider in
+                            Text(provider.rawValue).tag(provider)
+                        }
+                    }
+                    .onChange(of: store.preferences.aiProvider) { _, newProvider in
+                        store.preferences.aiModelName = newProvider.defaultModel
+                        store.savePreferencesAndKey()
+                    }
+
+                    HStack {
+                        if showAPIKey {
+                            TextField("Paste API Key...", text: $bindableStore.apiKey)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                        } else {
+                            SecureField("Paste API Key...", text: $bindableStore.apiKey)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                        }
+
+                        Button {
+                            showAPIKey.toggle()
+                        } label: {
+                            Image(systemName: showAPIKey ? "eye.slash.fill" : "eye.fill")
+                                .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .onChange(of: store.apiKey) { _, _ in
+                        store.savePreferencesAndKey()
+                    }
+
+                    HStack {
+                        Text("Model")
+                        Spacer()
+                        TextField("Model ID", text: $bindableStore.preferences.aiModelName)
+                            .multilineTextAlignment(.trailing)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .foregroundStyle(.secondary)
+                    }
+                    .onChange(of: store.preferences.aiModelName) { _, _ in
+                        store.savePreferencesAndKey()
+                    }
+
+                    if store.preferences.aiProvider == .openAI {
+                        HStack {
+                            Text("Base URL")
+                            Spacer()
+                            TextField("https://api.openai.com/v1", text: $bindableStore.preferences.openAIBaseURL)
+                                .multilineTextAlignment(.trailing)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                                .foregroundStyle(.secondary)
+                        }
+                        .onChange(of: store.preferences.openAIBaseURL) { _, _ in
+                            store.savePreferencesAndKey()
+                        }
+                    }
+
+                    if !store.hasAPIKey && store.preferences.aiProvider == .gemini {
+                        Button {
+                            showInAppAIStudio = true
+                        } label: {
+                            Label("Get Free Gemini API Key (In-App)", systemImage: "globe")
+                                .font(.subheadline.weight(.semibold))
+                        }
+                    }
+
+                    Button {
+                        runConnectionTest()
+                    } label: {
+                        HStack {
+                            if isTestingKey {
+                                ProgressView()
+                                    .padding(.trailing, 6)
+                                Text("Testing AI Connection...")
+                            } else {
+                                Image(systemName: "checkmark.shield.fill")
+                                Text("Save & Test Connection")
+                            }
+                        }
+                        .fontWeight(.semibold)
+                    }
+                    .disabled(!store.hasAPIKey || isTestingKey)
+
+                    if store.hasAPIKey {
+                        Button(role: .destructive) {
+                            store.apiKey = ""
+                            testStatusMessage = nil
+                            store.savePreferencesAndKey()
+                            store.showToast("API Key Cleared")
+                        } label: {
+                            Text("Clear Saved API Key")
+                        }
+                    }
+
+                    if let msg = testStatusMessage {
+                        HStack(alignment: .top, spacing: 8) {
+                            Image(systemName: testSucceeded ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                                .foregroundStyle(testSucceeded ? .green : .red)
+                            Text(msg)
+                                .font(.caption)
+                                .foregroundStyle(testSucceeded ? Color.secondary : Color.red)
+                        }
+                    }
+                } header: {
+                    Text("AI Engine API Key (Optional)")
+                } footer: {
+                    Text("Supports Google Gemini API keys (e.g. gemini-2.5-flash) or OpenAI-compatible keys. Stored locally on your device.")
+                        .padding(.bottom, 76)
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(WCTheme.canvas)
+            .navigationTitle("AI Engine & DNA")
+            .sheet(isPresented: $showInAppAIStudio) {
+                if let url = URL(string: "https://aistudio.google.com/apikey") {
+                    InAppWebReaderSheet(url: url)
+                        .ignoresSafeArea()
+                }
+            }
+        }
+    }
+
+    private func toggleCategory(_ cat: PlaceCategory) {
+        if let idx = store.preferences.favoriteCategories.firstIndex(of: cat) {
+            if store.preferences.favoriteCategories.count > 1 {
+                store.preferences.favoriteCategories.remove(at: idx)
+            }
+        } else {
+            store.preferences.favoriteCategories.append(cat)
+        }
+        store.savePreferencesAndKey()
+    }
+
+    private func runConnectionTest() {
+        store.savePreferencesAndKey()
+        Task {
+            isTestingKey = true
+            testStatusMessage = nil
+            defer { isTestingKey = false }
+            do {
+                let reply = try await AITravelService.shared.testConnection(
+                    preferences: store.preferences,
+                    apiKey: store.apiKey
+                )
+                testSucceeded = true
+                testStatusMessage = reply
+            } catch {
+                testSucceeded = false
+                testStatusMessage = error.localizedDescription
+            }
+        }
+    }
+}
