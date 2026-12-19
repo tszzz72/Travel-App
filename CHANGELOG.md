@@ -2,6 +2,9 @@
 
 All notable changes to **WanderCraft** are recorded in this file and tracked via Git commits.
 
+## [0.5.1] - 2026-12-19
+- Add Semantic Versioning automation, Xcode build sync, and in-app version display in Settings
+
 ## [0.5.0] - 2026-12-19
 ### Fixed & Improved
 - Removed forced step-by-step "Start Trip / Check-In" modal wizard; unified the expandable live route map directly inside `TripDetailView` for natural on-demand travel usage.

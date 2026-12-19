@@ -213,7 +213,24 @@ struct SettingsView: View {
                     Text("AI Engine API Key (Optional)")
                 } footer: {
                     Text("Supports Google Gemini API keys (e.g. gemini-2.5-flash) or OpenAI-compatible keys. Stored locally on your device.")
-                        .padding(.bottom, 76)
+                }
+
+                // App Version & Build Info
+                Section("About & Version") {
+                    LabeledContent(
+                        "App Version",
+                        value: "v\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.5.0")"
+                    )
+                    LabeledContent(
+                        "Build Number",
+                        value: "#\(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "5")"
+                    )
+                    LabeledContent("GitHub Repo", value: "tszzz72/Travel-App")
+                }
+
+                Section {} footer: {
+                    EmptyView()
+                        .padding(.bottom, 70)
                 }
             }
             .scrollContentBackground(.hidden)
