@@ -85,11 +85,7 @@ struct AccountAuthSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var authErrorMessage: String? = nil
-    @State private var showSetupSteps: Bool = false
-    @State private var showGoogleCloudSheet: Bool = false
-    @FocusState private var isClientIDFieldFocused: Bool
-
-    private let appBundleID = "com.tszwaihui.wandercraft.travel"
+    @State private var showAdvancedOverride: Bool = false
 
     var body: some View {
         @Bindable var bindableStore = store
@@ -97,15 +93,13 @@ struct AccountAuthSheet: View {
         NavigationStack {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 18) {
-                    freeForeverBanner
-
                     if let user = store.currentUser {
                         signedInProfileCard(user: user)
                     } else {
-                        signedOutLoginCard(clientIDBinding: $bindableStore.googleClientID)
+                        signedOutLoginCard
                     }
 
-                    setupGuideCard(clientIDBinding: $bindableStore.googleClientID)
+                    advancedClientIDSection(clientIDBinding: $bindableStore.googleClientID)
                 }
                 .padding(18)
                 .padding(.bottom, 28)
@@ -122,42 +116,7 @@ struct AccountAuthSheet: View {
                     .foregroundStyle(WCTheme.obsidian)
                 }
             }
-            .sheet(isPresented: $showGoogleCloudSheet) {
-                if let url = URL(string: "https://console.cloud.google.com/apis/credentials") {
-                    InAppWebReaderSheet(url: url)
-                        .ignoresSafeArea()
-                }
-            }
         }
-    }
-
-    // MARK: - $0 Free Reassurance Banner
-
-    private var freeForeverBanner: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "checkmark.seal.fill")
-                .font(.system(size: 18, weight: .bold))
-                .foregroundStyle(Color(red: 0.14, green: 0.62, blue: 0.36))
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text("$0 Free Forever · No Credit Card Needed")
-                    .font(.system(size: 13.5, weight: .bold, design: .rounded))
-                    .foregroundStyle(WCTheme.obsidian)
-                Text("Sign in with Google uses standard Google OAuth 2.0 + PKCE. You do NOT need Google Cloud Free Trial or Billing enabled.")
-                    .font(.system(size: 12))
-                    .foregroundStyle(WCTheme.secondaryInk)
-            }
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(Color(red: 0.90, green: 0.98, blue: 0.93))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(Color(red: 0.14, green: 0.62, blue: 0.36).opacity(0.22), lineWidth: 1)
-        )
     }
 
     // MARK: - Signed-In Profile Card
@@ -165,7 +124,7 @@ struct AccountAuthSheet: View {
     private func signedInProfileCard(user: GoogleUserProfile) -> some View {
         VStack(spacing: 16) {
             HStack(spacing: 14) {
-                GoogleUserAvatarBadge(user: user, size: 60)
+                GoogleUserAvatarBadge(user: user, size: 62)
                     .shadow(color: .black.opacity(0.08), radius: 8, y: 3)
 
                 VStack(alignment: .leading, spacing: 4) {
@@ -247,19 +206,31 @@ struct AccountAuthSheet: View {
         .background(WCTheme.subtlePill.opacity(0.65), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
     }
 
-    // MARK: - Signed-Out Login Card
+    // MARK: - Clean 1-Tap Signed-Out Login Card
 
-    private func signedOutLoginCard(clientIDBinding: Binding<String>) -> some View {
-        VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Keep Your Trips Tied to Your Account")
-                    .font(.system(size: 20, weight: .heavy, design: .rounded))
-                    .foregroundStyle(WCTheme.obsidian)
+    private var signedOutLoginCard: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(spacing: 12) {
+                GoogleGLogoMark(size: 24)
+                    .shadow(color: .black.opacity(0.06), radius: 6, y: 2)
 
-                Text("Sign in with your Google Account using native iOS OAuth 2.0 + PKCE. Any trips you already planned as a guest are automatically preserved.")
-                    .font(.system(size: 13))
-                    .foregroundStyle(WCTheme.secondaryInk)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("WanderCraft Account")
+                        .font(.system(size: 19, weight: .heavy, design: .rounded))
+                        .foregroundStyle(WCTheme.obsidian)
+                    Text("1-tap sign in · Preserves all your existing trips")
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(WCTheme.secondaryInk)
+                }
             }
+
+            VStack(alignment: .leading, spacing: 8) {
+                benefitRow(icon: "suitcase.rolling.fill", text: "Binds your itineraries & saved spots to your Google profile")
+                benefitRow(icon: "lock.shield.fill", text: "Secure iOS OAuth 2.0 + PKCE authentication inside the app")
+                benefitRow(icon: "checkmark.seal.fill", text: "100% free — any guest trips you created are automatically merged")
+            }
+            .padding(14)
+            .background(WCTheme.subtlePill.opacity(0.65), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
 
             if let authErrorMessage {
                 HStack(alignment: .top, spacing: 8) {
@@ -304,130 +275,70 @@ struct AccountAuthSheet: View {
         )
     }
 
-    // MARK: - 1-Minute Free Google iOS Client ID Setup Card
-
-    private func setupGuideCard(clientIDBinding: Binding<String>) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Label("Google iOS OAuth Client ID ($0 Free)", systemImage: "key.radiowaves.forward.fill")
-                    .font(.system(size: 13.5, weight: .bold, design: .rounded))
-                    .foregroundStyle(WCTheme.obsidian)
-                Spacer()
-                Button(showSetupSteps ? "Hide Guide" : "1-Min Guide") {
-                    withAnimation(.snappy) {
-                        showSetupSteps.toggle()
-                    }
-                }
-                .font(.caption.weight(.bold))
-                .foregroundStyle(Color(red: 0.26, green: 0.52, blue: 0.96))
-            }
-
-            HStack(spacing: 8) {
-                TextField("Paste YOUR_ID.apps.googleusercontent.com", text: clientIDBinding)
-                    .font(.system(size: 12.5, weight: .medium, design: .monospaced))
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .focused($isClientIDFieldFocused)
-                    .onChange(of: store.googleClientID) { _, _ in
-                        store.savePreferencesAndKey()
-                    }
-
-                if !store.googleClientID.isEmpty {
-                    Button {
-                        store.googleClientID = ""
-                        store.savePreferencesAndKey()
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .foregroundStyle(.secondary)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(.horizontal, 12)
-            .frame(height: 42)
-            .background(WCTheme.subtlePill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-
-            HStack(spacing: 8) {
-                Button {
-                    UIPasteboard.general.string = appBundleID
-                    store.showToast("Copied Bundle ID!")
-                } label: {
-                    Label("Copy Bundle ID", systemImage: "doc.on.doc")
-                        .font(.system(size: 12, weight: .bold, design: .rounded))
-                        .padding(.horizontal, 12)
-                        .frame(height: 34)
-                        .background(WCTheme.subtlePill, in: Capsule())
-                        .foregroundStyle(WCTheme.obsidian)
-                }
-                .buttonStyle(.plain)
-
-                Button {
-                    showGoogleCloudSheet = true
-                } label: {
-                    Label("Open Google Credentials", systemImage: "globe")
-                        .font(.system(size: 12, weight: .bold, design: .rounded))
-                        .padding(.horizontal, 12)
-                        .frame(height: 34)
-                        .background(WCTheme.obsidian.opacity(0.08), in: Capsule())
-                        .foregroundStyle(WCTheme.obsidian)
-                }
-                .buttonStyle(.plain)
-            }
-
-            if showSetupSteps || !store.hasGoogleClientID {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("How to get your free iOS Client ID (no billing needed):")
-                        .font(.system(size: 12, weight: .bold, design: .rounded))
-                        .foregroundStyle(WCTheme.obsidian)
-
-                    stepRow(num: "1", text: "Close any Google Cloud Free Trial / Billing page — go straight to **APIs & Services → Credentials**.")
-                    stepRow(num: "2", text: "Tap **+ Create Credentials → OAuth client ID** (if prompted for Consent Screen, enter \"WanderCraft\" & your email — takes 20s, $0).")
-                    stepRow(num: "3", text: "Select Application type **iOS**, paste Bundle ID **\(appBundleID)**, tap Create, and paste the `.apps.googleusercontent.com` ID above!")
-                }
-                .padding(12)
-                .background(WCTheme.subtlePill.opacity(0.65), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            }
+    private func benefitRow(icon: String, text: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon)
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(WCTheme.obsidian)
+                .frame(width: 20)
+            Text(text)
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(WCTheme.obsidian)
         }
-        .padding(18)
-        .background(
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .fill(Color.white)
-                .shadow(color: .black.opacity(0.05), radius: 12, y: 5)
-        )
     }
 
-    private func stepRow(num: String, text: LocalizedStringKey) -> some View {
-        HStack(alignment: .top, spacing: 8) {
-            Text(num)
-                .font(.system(size: 10.5, weight: .black, design: .rounded))
-                .frame(width: 18, height: 18)
-                .background(WCTheme.obsidian, in: Circle())
-                .foregroundStyle(.white)
-            Text(text)
-                .font(.system(size: 11.5))
+    // MARK: - Optional Collapsed Developer Override
+
+    private func advancedClientIDSection(clientIDBinding: Binding<String>) -> some View {
+        DisclosureGroup(isExpanded: $showAdvancedOverride) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Built-in WanderCraft iOS Client ID is active automatically. Only fill below if you want to override it with another Google Cloud project:")
+                    .font(.caption)
+                    .foregroundStyle(WCTheme.secondaryInk)
+                    .padding(.top, 6)
+
+                HStack(spacing: 8) {
+                    TextField("Optional custom .apps.googleusercontent.com", text: clientIDBinding)
+                        .font(.system(size: 12, weight: .medium, design: .monospaced))
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .onChange(of: store.googleClientID) { _, _ in
+                            store.savePreferencesAndKey()
+                        }
+
+                    if !store.googleClientID.isEmpty {
+                        Button {
+                            store.googleClientID = ""
+                            store.savePreferencesAndKey()
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .frame(height: 40)
+                .background(WCTheme.subtlePill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
+        } label: {
+            Text("Advanced OAuth Settings (Built-in Client ID Active)")
+                .font(.caption.weight(.semibold))
                 .foregroundStyle(WCTheme.secondaryInk)
         }
+        .padding(.horizontal, 6)
     }
 
     private func handleGoogleSignInTap() {
         authErrorMessage = nil
         store.savePreferencesAndKey()
 
-        guard store.hasGoogleClientID else {
-            withAnimation(.snappy) {
-                showSetupSteps = true
-                authErrorMessage = "Paste your free Google iOS Client ID below first (100% free, no credit card needed)."
-            }
-            isClientIDFieldFocused = true
-            return
-        }
-
         Task {
             do {
                 try await store.signInWithGoogle()
                 authErrorMessage = nil
             } catch GoogleAuthError.cancelled {
-                // User dismissed sheet deliberately; keep clean
+                // User closed login sheet intentionally
             } catch {
                 authErrorMessage = error.localizedDescription
             }

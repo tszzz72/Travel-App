@@ -33,12 +33,15 @@ enum GoogleAuthError: LocalizedError {
 final class GoogleAuthService: NSObject, ASWebAuthenticationPresentationContextProviding {
     static let shared = GoogleAuthService()
 
+    /// Official free WanderCraft iOS OAuth 2.0 Client ID (`com.tszwaihui.wandercraft.travel`)
+    static let builtInClientID = "744206189038-q12blqtkemkd9k5ktoe87g07ivi6gvor.apps.googleusercontent.com"
+
     private var activeSession: ASWebAuthenticationSession?
 
-    /// Extracts `(fullClientID, reversedCallbackScheme)` from either format
+    /// Extracts `(fullClientID, reversedCallbackScheme)` from either format (falling back to builtInClientID)
     static func parseClientID(_ raw: String) throws -> (clientID: String, scheme: String) {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { throw GoogleAuthError.missingClientID }
+        let candidate = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = candidate.isEmpty ? builtInClientID : candidate
 
         let suffix = ".apps.googleusercontent.com"
         let prefixRev = "com.googleusercontent.apps."

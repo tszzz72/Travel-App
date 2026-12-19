@@ -2,6 +2,9 @@
 
 All notable changes to **WanderCraft** are recorded in this file and tracked via Git commits.
 
+## [0.7.1] - 2026-12-19
+- Embed official WanderCraft Google iOS OAuth Client ID and URL scheme for zero-setup 1-tap Sign in with Google
+
 ## [0.7.0] - 2026-12-19
 - Add zero-cost native Sign in with Google (OAuth 2.0 + PKCE) with Google profile badge and per-account trip persistence
 

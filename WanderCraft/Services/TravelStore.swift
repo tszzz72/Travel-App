@@ -49,8 +49,13 @@ final class TravelStore {
         currentUser != nil
     }
 
+    var effectiveGoogleClientID: String {
+        let custom = googleClientID.trimmingCharacters(in: .whitespacesAndNewlines)
+        return custom.isEmpty ? GoogleAuthService.builtInClientID : custom
+    }
+
     var hasGoogleClientID: Bool {
-        !googleClientID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !effectiveGoogleClientID.isEmpty
     }
 
     private var activeTripsFileURL: URL {
@@ -81,7 +86,7 @@ final class TravelStore {
         saveSavedIDs()
         savePreferencesAndKey()
 
-        let profile = try await GoogleAuthService.shared.signInWithGoogle(rawClientID: googleClientID)
+        let profile = try await GoogleAuthService.shared.signInWithGoogle(rawClientID: effectiveGoogleClientID)
         currentUser = profile
         saveGoogleUser()
 
